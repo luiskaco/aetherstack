@@ -55,4 +55,4 @@ python -m unittest discover -s tests -v
 | **RF-15** (animación) | Capturas con la ventana real: indicador, descargando 42 %, instalando, listo y error en rojo | ✅ |
 | **RNF-05** (compatibilidad) | `test_compat.py` con `services_update.py` en la lista blanca | ✅ |
 | **De punta a punta (local)** | Paquete de Nginx firmado con clave temporal, instalado sobre una copia: lista aceptada, instalación, copia previa, zip alterado rechazado, serial menor rechazado. Encontró un fallo real (faltaban `temp/` y `logs/`), corregido con prueba de regresión | ✅ |
-| **De punta a punta (GitHub)** | Publicar una lista real en `services-latest` y actualizar una copia del stack | pendiente |
+| **De punta a punta (GitHub)** | Lista firmada real en `services-latest` con Nginx 1.31.10; la app la detectó, descargó, verificó la firma e instaló sobre el stack real (copia previa creada, `nginx -t` válido, sin novedades después). Solo Nginx: PHP y MariaDB reales siguen sin probarse contra GitHub | ✅ parcial |

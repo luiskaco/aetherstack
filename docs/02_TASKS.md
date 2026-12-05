@@ -6,9 +6,9 @@
 
 ## Dónde quedó
 
-- **Última actualización:** 2026-11-14
-- **Dónde quedó:** v1.2.6 publicada, estable. App de escritorio portable para Windows 10/11 x64 (`AetherStack.bat`). La migración desde Laragon está hecha: los 16 sitios responden desde `developOrange\web`. Rama `docs/migrate-docs`: migración de `docs/` a la estructura nueva.
-- **Próximo paso:** T-10 (actualizaciones de servicios, plan aprobado: PRD RF-08 a RF-15, ARCHITECTURE y ADR-006). Después T-01 (el `taskkill` mata procesos ajenos). Para publicar un release, seguir `RUNBOOK.md` § 5.
+- **Última actualización:** 2026-12-05
+- **Dónde quedó:** v1.2.7 publicada, estable. App de escritorio portable para Windows 10/11 x64 (`AetherStack.bat`). La migración desde Laragon está hecha: los 16 sitios responden desde `developOrange\web`. Rama `docs/migrate-docs`: migración de `docs/` a la estructura nueva.
+- **Próximo paso:** T-10 (probar PHP y MariaDB reales). Después T-01 (el `taskkill` mata procesos ajenos). Para publicar un release, seguir `RUNBOOK.md` § 5.
 - **Bloqueos:** ninguno. Falta desinstalar Laragon, que decide el usuario conservando `respaldo-laragon-2026-11-09`.
 
 ## Abiertas
@@ -29,7 +29,7 @@
   Hecho cuando: se decide qué hacer con `PorUnPeruSkeletonHTML` (sitio estático sin virtual host, AetherStack solo adopta WordPress y Laravel) y con las bases `observatorioweb` y `pluginglobal` sin proyecto; se borra a mano `*.salvage.sql` si ya no hace falta; y se desinstala Laragon cuando el usuario lo decida.
 - [ ] **T-08 — Carpetas con nombres no válidos en la lista de proyectos**
   Hecho cuando: se decide si la lista las muestra (hoy se ocultan).
-- [ ] **T-10 — Publicar y probar las actualizaciones de servicios en GitHub** · RF-08 a RF-15, ADR-006
-  Hecho cuando: creaste el release `services-latest` con `tools/build_services_manifest.py` (RUNBOOK §8), probaste actualizar una copia del stack con paquetes reales (PHP, Nginx, MariaDB) y marcaste "De punta a punta (GitHub)" en `TESTING.md`. El código y las pruebas locales están hechos.
+- [ ] **T-10 — Completar la prueba de actualizaciones de servicios con PHP y MariaDB reales** · RF-08 a RF-15, ADR-006
+  Hecho cuando: `services-latest` lista todos los servicios (hoy solo Nginx 1.31.10) y probaste actualizar PHP y MariaDB reales desde GitHub, incluida la vuelta atrás de MariaDB.
 - [ ] **T-09 — Ideas a futuro**
   Hecho cuando: se decide cuáles se hacen: HTTPS local automático con certificados SSL, Node.js y NPM en la terminal integrada, exportar una base a `.sql` desde la pestaña de proyectos, y un manifiesto para Scoop o winget (paso 3 de las actualizaciones automáticas).
