@@ -128,6 +128,10 @@ def scrub_hostname_accounts(datadir):
             server.kill()
 
 
+# Referencias públicas al repositorio: se ignoran al buscar el usuario de Windows (el email sí se busca entero)
+PUBLIC_REPO_REFS = ("github.com/luiskaco/aetherstack", "luiskaco/aetherstack")
+
+
 def scan_for_leaks(zip_path):
     """Falla si el zip contiene datos personales o rutas que nunca deben publicarse."""
     needles = {
@@ -150,7 +154,12 @@ def scan_for_leaks(zip_path):
                 if not value:
                     continue
                 for enc in ("utf-8", "utf-16-le"):
-                    if value.encode(enc, "ignore").lower() in data.lower():
+                    haystack = data.lower()
+                    if label == "usuario de Windows":
+                        # La URL pública del repositorio puede contener el usuario (cuenta de GitHub): no es una fuga
+                        for public in PUBLIC_REPO_REFS:
+                            haystack = haystack.replace(public.encode(enc), b"")
+                    if value.encode(enc, "ignore").lower() in haystack:
                         problems.append(f"{label} dentro de {name}")
                         break
     return problems
