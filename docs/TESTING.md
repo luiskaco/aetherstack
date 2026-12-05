@@ -38,3 +38,21 @@ python -m unittest discover -s tests -v
 | **Rendimiento real (16 sitios)** | Portadas de los sitios más lentos antes/después de ajustar OPcache y el pool de PHP | ✅ de 30-120 s a 2-5 s |
 | **Archivo hosts** (`hosts.py`) | `tests/test_hosts.py` (15 pruebas): solo dominios válidos (rechaza espacios, `;`, saltos de línea, IPs inyectadas), conserva byte a byte lo ajeno al bloque y el estilo de saltos de línea, idempotente, reemplaza el bloque sin apilar, copia de seguridad que no se sobrescribe, script elevado y su codificación, la prueba de escritura abre el archivo | ✅ |
 | **hosts real** | Bloque escrito con elevación en el archivo real: 16 dominios, líneas originales intactas, copia idéntica al original, segunda sincronización `unchanged`; los 16 dominios resuelven a 127.0.0.1 ignorando las líneas de Laragon | ✅ |
+
+---
+
+## 3. Actualizaciones de servicios (T-10)
+
+| Requisito | Prueba | Estado |
+|---|---|---|
+| **RF-08** (aviso) | `tests/test_services_update.py`: compara versiones instaladas con la lista, ignora entradas con `min_app_version` mayor, sin conexión devuelve vacío sin error | ✅ |
+| **RF-09** (verificación) | Firma de otra clave, lista alterada, serial menor, URL ajena, SHA256 distinto, zip alterado y zip con `..`: todo se rechaza y `bin/` queda intacto | ✅ |
+| **RF-10** (un clic) | Instala conservando `php.ini` y la configuración de HeidiSQL; deja copia en `bin/.service-backup/`; Nginx recrea `temp/` y `logs/` | ✅ |
+| **RF-11** (vuelta atrás) | Falla simulada al iniciar el servicio: se restaura la copia y el error llega a la interfaz | ✅ |
+| **RF-12** (MariaDB) | Sin confirmación no instala; copia `data/mariadb` antes; no es candidata a actualización automática | ✅ (la vuelta atrás de los datos sin probar) |
+| **RF-13** (parches PHP) | 8.4.27 a 8.4.28 es parche; 8.4 a 8.5 y Nginx no lo son; la opción viene apagada | ✅ (instalación automática con el stack detenido sin probar) |
+| **RF-14** (publicación) | `tests/test_services_manifest.py` (9 pruebas): la lista generada valida con `sigverify`; id inválido, zip sin carpeta raíz, dato personal plantado y serial inválido fallan | ✅ |
+| **RF-15** (animación) | Capturas con la ventana real: indicador, descargando 42 %, instalando, listo y error en rojo | ✅ |
+| **RNF-05** (compatibilidad) | `test_compat.py` con `services_update.py` en la lista blanca | ✅ |
+| **De punta a punta (local)** | Paquete de Nginx firmado con clave temporal, instalado sobre una copia: lista aceptada, instalación, copia previa, zip alterado rechazado, serial menor rechazado. Encontró un fallo real (faltaban `temp/` y `logs/`), corregido con prueba de regresión | ✅ |
+| **De punta a punta (GitHub)** | Publicar una lista real en `services-latest` y actualizar una copia del stack | pendiente |

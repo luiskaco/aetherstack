@@ -4,6 +4,7 @@ Diseño sólido, sin parpadeos ni conmutaciones involuntarias de tema.
 """
 import os
 import sys
+import math
 import subprocess
 import threading
 import webbrowser
@@ -31,6 +32,10 @@ import tray
 import single_instance
 import i18n
 from i18n import t
+try:
+    import services_update
+except ImportError:  # el módulo de actualización de servicios puede no estar; la app arranca igual
+    services_update = None
 
 # Fijar Modo Oscuro estricto a nivel de toolkit para evitar que Windows o callbacks re-rendericen en blanco
 ctk.set_appearance_mode("Dark")
@@ -77,11 +82,18 @@ class AetherDribbbleApp(ctk.CTk):
         i18n.set_lang(self.state_data.get("language", "es"))
         self.php_var = ctk.StringVar(value=self.state_data.get("php_version", "8.4"))
         self.active_tab = "dashboard"
+        # Actualizaciones de servicios: pendientes, animaciones en curso y servicios ocupados
+        self._svc_busy = set()
+        self._svc_updates = {}
+        self._svc_anim = {}
+        self._svc_hide_jobs = {}
+        self._svc_ui = {}
 
         self.build_dribbble_layout()
         self.refresh_status()
         self.auto_refresh_loop()
         self.start_update_check()
+        self.start_services_update_check()
         self.setup_tray()
         self.protocol("WM_DELETE_WINDOW", self.on_close)
         self.after(500, self._poll_show_request)
@@ -322,75 +334,348 @@ class AetherDribbbleApp(ctk.CTk):
         self.build_projects_table()
 
     def build_dashboard_cards(self):
-        self.lbl_storage = ctk.CTkLabel(self.view_container, text=t("running_services_title"),
+        svc_head = ctk.CTkFrame(self.view_container, fg_color="transparent")
+        svc_head.pack(fill="x", pady=(0, 8))
+        self.lbl_storage = ctk.CTkLabel(svc_head, text=t("running_services_title"),
                                         font=ctk.CTkFont(size=14, weight="bold"), text_color=TEXT_DARK)
-        self.lbl_storage.pack(anchor="w", pady=(0, 8))
+        self.lbl_storage.pack(side="left")
+        # Indicador discreto: solo se muestra cuando hay actualizaciones de servicios
+        self.btn_svc_updates = ctk.CTkButton(svc_head, text="", height=20, width=10, corner_radius=8,
+                                             fg_color="transparent", hover_color=BTN_SEC_BG,
+                                             text_color=ACCENT_TEXT, font=ctk.CTkFont(size=10, weight="bold"),
+                                             command=self.show_service_updates)
+        self._svc_indicator_shown = False
 
         self.cards_row = ctk.CTkFrame(self.view_container, fg_color="transparent")
         self.cards_row.pack(fill="x", pady=(0, 14))
 
-        # Tarjeta Nginx
-        self.card_nginx = ctk.CTkFrame(self.cards_row, fg_color="#1E293B", corner_radius=16, height=100)
-        self.card_nginx.pack(side="left", fill="x", expand=True, padx=(0, 6))
+        # Tres filas finas e iguales: icono, punto de estado, nombre, detalle y, a la derecha, el interruptor
+        self.card_nginx, self.dot_nginx, self.title_nginx, self.port_nginx_lbl, row = self._service_card(
+            "🌐", "nginx", "Nginx Web Server", t("nginx_card_sub"))
 
-        t1_top = ctk.CTkFrame(self.card_nginx, fg_color="transparent")
-        t1_top.pack(fill="x", padx=14, pady=(12, 4))
-        ctk.CTkLabel(t1_top, text="🌐", font=ctk.CTkFont(size=18), text_color="#FFFFFF").pack(side="left")
-        self.badge_nginx = ctk.CTkLabel(t1_top, text="OFFLINE", font=ctk.CTkFont(size=9, weight="bold"),
-                                       fg_color="#0F172A", text_color=TEXT_STATUS_OFF, corner_radius=6)
-        self.badge_nginx.pack(side="right")
-
-        ctk.CTkLabel(self.card_nginx, text="Nginx Web Server", font=ctk.CTkFont(size=12, weight="bold"),
-                     text_color="#FFFFFF").pack(anchor="w", padx=14)
-        self.port_nginx_lbl = ctk.CTkLabel(self.card_nginx, text=t("nginx_card_sub"), font=ctk.CTkFont(size=10),
-                                          text_color="#CBD5E1")
-        self.port_nginx_lbl.pack(anchor="w", padx=14, pady=(0, 10))
-
-        # Tarjeta PHP FastCGI
-        self.card_php = ctk.CTkFrame(self.cards_row, fg_color=BG_CARD, corner_radius=16, height=100,
-                                     border_width=1, border_color=BORDER)
-        self.card_php.pack(side="left", fill="x", expand=True, padx=6)
-
-        t2_top = ctk.CTkFrame(self.card_php, fg_color="transparent")
-        t2_top.pack(fill="x", padx=14, pady=(12, 4))
-        ctk.CTkLabel(t2_top, text="🐘", font=ctk.CTkFont(size=18)).pack(side="left")
-
-        php_versions = core.get_installed_php_versions() or ["8.1", "8.2", "8.3", "8.4", "8.5"]
-        self.php_menu = ctk.CTkOptionMenu(t2_top, values=php_versions, variable=self.php_var,
+        self.card_php, self.dot_php, self.label_php_title, self.port_php_lbl, row = self._service_card(
+            "🐘", "php", "PHP FastCGI (8.4)", t("php_card_sub"))
+        php_versions = core.get_installed_php_versions() or ["8.2", "8.3", "8.4", "8.5"]
+        self.php_menu = ctk.CTkOptionMenu(row, values=php_versions, variable=self.php_var,
                                           command=self.on_switch_php,
                                           width=80, height=24, corner_radius=8,
                                           fg_color=BG_MAIN, button_color=ACCENT_BLUE,
                                           button_hover_color="#1D4ED8", text_color=TEXT_DARK,
                                           dropdown_fg_color=BG_CARD, dropdown_text_color=TEXT_DARK,
                                           dropdown_hover_color=BTN_SEC_HOVER, font=ctk.CTkFont(size=11, weight="bold"))
-        self.php_menu.pack(side="right")
+        self.php_menu.pack(side="right", padx=(0, 8))
 
-        self.label_php_title = ctk.CTkLabel(self.card_php, text="PHP FastCGI (8.4)",
-                                            font=ctk.CTkFont(size=12, weight="bold"), text_color=TEXT_DARK)
-        self.label_php_title.pack(anchor="w", padx=14)
-
-        self.port_php_lbl = ctk.CTkLabel(self.card_php, text=t("php_card_sub"), font=ctk.CTkFont(size=10),
-                                        text_color=TEXT_MUTED)
-        self.port_php_lbl.pack(anchor="w", padx=14, pady=(0, 10))
-
-        # Tarjeta MariaDB
-        self.card_db = ctk.CTkFrame(self.cards_row, fg_color=BG_CARD, corner_radius=16, height=100,
-                                   border_width=1, border_color=BORDER)
-        self.card_db.pack(side="right", fill="x", expand=True, padx=(6, 0))
-
-        t3_top = ctk.CTkFrame(self.card_db, fg_color="transparent")
-        t3_top.pack(fill="x", padx=14, pady=(12, 4))
-        ctk.CTkLabel(t3_top, text="🐬", font=ctk.CTkFont(size=18)).pack(side="left")
-        self.badge_db = ctk.CTkLabel(t3_top, text="OFFLINE", font=ctk.CTkFont(size=9, weight="bold"),
-                                     fg_color=BG_MAIN, text_color=TEXT_STATUS_OFF, corner_radius=6)
-        self.badge_db.pack(side="right")
-
-        ctk.CTkLabel(self.card_db, text="MariaDB Server", font=ctk.CTkFont(size=12, weight="bold"),
-                     text_color=TEXT_DARK).pack(anchor="w", padx=14)
         db_p = self.state_data.get("mariadb_port", 3307)
-        self.port_db_lbl = ctk.CTkLabel(self.card_db, text=t("mariadb_card_sub", port=db_p), font=ctk.CTkFont(size=10),
-                                       text_color=TEXT_MUTED)
-        self.port_db_lbl.pack(anchor="w", padx=14, pady=(0, 10))
+        self.card_db, self.dot_db, self.title_db, self.port_db_lbl, row = self._service_card(
+            "🐬", "mariadb", "MariaDB Server", t("mariadb_card_sub", port=db_p))
+
+    def _service_card(self, icon, name, title, subtitle):
+        """Fila de servicio: icono, punto de estado, nombre, detalle e interruptor."""
+        card = ctk.CTkFrame(self.cards_row, fg_color=BG_CARD, corner_radius=14,
+                            border_width=1, border_color=BORDER)
+        card.pack(fill="x", pady=3)
+        row = ctk.CTkFrame(card, fg_color="transparent")
+        row.pack(fill="x", padx=14, pady=8)
+        ctk.CTkLabel(row, text=icon, font=ctk.CTkFont(size=18), width=26).pack(side="left", padx=(0, 10))
+        setattr(self, {"nginx": "sw_nginx", "php": "sw_php", "mariadb": "sw_db"}[name],
+                self._make_service_switch(row, name))
+        dot = ctk.CTkLabel(row, text="●", font=ctk.CTkFont(size=10), text_color=TEXT_MUTED, width=12)
+        dot.pack(side="left", padx=(0, 6))
+        title_lbl = ctk.CTkLabel(row, text=title, font=ctk.CTkFont(size=12, weight="bold"), text_color=TEXT_DARK)
+        title_lbl.pack(side="left")
+        sub = ctk.CTkLabel(row, text=subtitle, font=ctk.CTkFont(size=10), text_color=TEXT_MUTED)
+        sub.pack(side="left", padx=(12, 0))
+        self._build_service_update_widgets(name, card, row)
+        return card, dot, title_lbl, sub, row
+
+    def _build_service_update_widgets(self, name, card, row):
+        """Botón "Actualizar" (oculto hasta que haya novedad) y barra fina de progreso bajo la fila."""
+        btn = ctk.CTkButton(row, text="", height=24, width=10, corner_radius=8,
+                            fg_color=BTN_SEC_BG, hover_color=BTN_SEC_HOVER, text_color=BTN_SEC_TEXT,
+                            border_width=1, border_color=BORDER, font=ctk.CTkFont(size=10, weight="bold"),
+                            command=lambda: self.on_service_update_click(name))
+        box = ctk.CTkFrame(card, fg_color="transparent")
+        bar = ctk.CTkProgressBar(box, height=4, corner_radius=2, fg_color=BORDER, progress_color=GREEN_SUCCESS)
+        bar.set(0)
+        bar.pack(fill="x", padx=2)
+        label = ctk.CTkLabel(box, text="", font=ctk.CTkFont(size=10), text_color=TEXT_MUTED, anchor="w", height=14)
+        label.pack(fill="x", padx=2, pady=(4, 0))
+        self._svc_ui[name] = {"btn": btn, "btn_shown": False, "box": box, "bar": bar, "label": label}
+
+    def _paint_service_card(self, card, dot, running):
+        """Estado visual: borde y punto verdes si el servicio corre; neutro si está apagado."""
+        card.configure(border_color=GREEN_SUCCESS if running else BORDER)
+        dot.configure(text_color=GREEN_SUCCESS if running else TEXT_MUTED)
+
+    def _make_service_switch(self, parent, name):
+        """Interruptor para iniciar o detener un servicio por separado."""
+        sw = ctk.CTkSwitch(parent, text="", width=36, switch_width=36, switch_height=18,
+                           progress_color=GREEN_SUCCESS, button_color="#FFFFFF",
+                           button_hover_color="#E2E8F0", fg_color="#334155",
+                           command=lambda: self.toggle_service(name))
+        sw.pack(side="right")
+        return sw
+
+    def _service_switch(self, name):
+        return {"nginx": self.sw_nginx, "php": self.sw_php, "mariadb": self.sw_db}[name]
+
+    def _paint_service_switch(self, name, running):
+        if name in getattr(self, "_svc_busy", set()):
+            return
+        sw = self._service_switch(name)
+        if running:
+            sw.select()
+        else:
+            sw.deselect()
+
+    def toggle_service(self, name):
+        """Aplica lo que marcó el interruptor: iniciar o detener solo ese servicio."""
+        if not hasattr(self, "_svc_busy"):
+            self._svc_busy = set()
+        sw = self._service_switch(name)
+        if name in self._svc_busy or getattr(self, "_master_busy", False):
+            self.refresh_status()  # devuelve el interruptor a su estado real
+            return
+        want_on = bool(sw.get())
+        self._svc_busy.add(name)
+        sw.configure(state="disabled")
+
+        def finish():
+            self._svc_busy.discard(name)
+            sw.configure(state="normal")
+            self.refresh_status()
+
+        def run():
+            try:
+                (core.start_service if want_on else core.stop_service)(name)
+            finally:
+                self.after(100, finish)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    # ----------------- Actualizaciones de servicios (RF-08, RF-10, RF-13, RF-15) -----------------
+    def _svc_update_id(self, name):
+        """Id del servicio en la lista de actualizaciones para la fila visible."""
+        return {"nginx": "nginx", "mariadb": "mariadb"}.get(name) or f"php-{self.php_var.get()}"
+
+    @staticmethod
+    def _svc_row_for(update_id):
+        """Fila donde se anima una actualización (todas las versiones de PHP comparten la fila de PHP)."""
+        update_id = str(update_id or "")
+        if update_id in ("nginx", "mariadb"):
+            return update_id
+        return "php" if update_id.startswith("php-") else None
+
+    def start_services_update_check(self):
+        """Busca novedades de servicios en segundo plano; nunca bloquea la interfaz."""
+        if services_update is None or not self.state_data.get("check_updates", True):
+            return
+
+        def worker():
+            try:
+                found = services_update.check_updates() or []
+            except Exception:
+                found = []
+            try:
+                self.after(0, lambda: self._on_service_updates(found))
+            except Exception:
+                pass
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_service_updates(self, found):
+        self._svc_updates = {u["id"]: u for u in found if isinstance(u, dict) and u.get("id")}
+        self._sync_update_ui()
+        self._maybe_auto_patch()
+
+    def _sync_update_ui(self):
+        """Muestra u oculta el indicador general y los botones de cada fila según lo pendiente."""
+        if not self._svc_ui:
+            return
+        count = len(self._svc_updates)
+        if count:
+            self.btn_svc_updates.configure(text="● " + t("svc_updates_indicator", count=count))
+            if not self._svc_indicator_shown:
+                self.btn_svc_updates.pack(side="left", padx=(12, 0))
+                self._svc_indicator_shown = True
+        elif self._svc_indicator_shown:
+            self.btn_svc_updates.pack_forget()
+            self._svc_indicator_shown = False
+        for name, ui in self._svc_ui.items():
+            upd = self._svc_updates.get(self._svc_update_id(name))
+            if upd and name not in self._svc_busy:
+                text = t("svc_update_btn", version=str(upd.get("available", "")).lstrip("v"))
+                if ui["btn"].cget("text") != text:
+                    ui["btn"].configure(text=text)
+                if not ui["btn_shown"]:
+                    ui["btn"].pack(side="right", padx=(0, 10))
+                    ui["btn_shown"] = True
+            elif ui["btn_shown"]:
+                ui["btn"].pack_forget()
+                ui["btn_shown"] = False
+
+    def show_service_updates(self):
+        """Lista breve de las novedades pendientes."""
+        if not self._svc_updates:
+            return
+        lines = [f"•  {u.get('label', u['id'])}:  {u.get('installed', '?')}  →  {u.get('available', '?')}"
+                 for u in self._svc_updates.values()]
+        self.show_dark_alert(t("svc_updates_title"), "\n".join(lines), "info",
+                             height=210 + 16 * max(0, len(lines) - 4))
+
+    def on_service_update_click(self, name):
+        upd = self._svc_updates.get(self._svc_update_id(name))
+        if not upd or name in self._svc_busy or getattr(self, "_master_busy", False):
+            return
+        if upd.get("needs_confirm"):
+            label = upd.get("label", upd["id"])
+            key = "svc_confirm_mariadb_msg" if upd["id"] == "mariadb" else "svc_confirm_msg"
+            msg = t(key, label=label, installed=upd.get("installed", "?"), available=upd.get("available", "?"))
+            self.show_dark_confirm(t("svc_confirm_title", label=label), msg,
+                                   confirm_text=t("svc_confirm_btn"), danger=False,
+                                   on_confirm=lambda: self._run_service_update(name, upd),
+                                   height=210 + (40 if key == "svc_confirm_mariadb_msg" else 0))
+        else:
+            self._run_service_update(name, upd)
+
+    def _maybe_auto_patch(self):
+        """Parches de PHP automáticos: solo con el stack detenido; si algo corre, no se toca nada."""
+        if services_update is None or not core.load_state().get("auto_php_patches", False):
+            return
+        try:
+            candidates = services_update.auto_patch_candidates(list(self._svc_updates.values())) or []
+        except Exception:
+            return
+        queue = [u for u in candidates if self._svc_row_for(u.get("id")) == "php"]
+        self._run_auto_queue(queue)
+
+    def _run_auto_queue(self, queue):
+        """Instala los parches de a uno, con la misma animación; se detiene al primer error."""
+        if not queue or "php" in self._svc_busy:
+            return
+        status = core.get_status()
+        if status["all_running"] or any(status[k]["running"] for k in ("nginx", "php", "mariadb")):
+            return
+        upd = queue.pop(0)
+        self._run_service_update("php", upd, on_done=lambda ok: self._run_auto_queue(queue) if ok else None)
+
+    def _lock_master(self, locked):
+        """El botón general queda deshabilitado mientras algún servicio se actualiza."""
+        if locked:
+            self.btn_master.configure(state="disabled", text_color_disabled="#FFFFFF")
+        elif not self._svc_busy and not getattr(self, "_master_busy", False):
+            self.btn_master.configure(state="normal")
+
+    def _run_service_update(self, name, update, on_done=None):
+        """Instala en un hilo y anima la barra de la fila; el hilo solo escribe valores simples."""
+        if services_update is None or name in self._svc_busy:
+            return
+        self._svc_busy.add(name)
+        self._service_switch(name).configure(state="disabled")
+        self._lock_master(True)
+        job = self._svc_hide_jobs.pop(name, None)
+        if job:
+            self.after_cancel(job)
+        ui = self._svc_ui[name]
+        ui["btn"].pack_forget()
+        ui["btn_shown"] = False
+        ui["bar"].configure(progress_color=GREEN_SUCCESS)
+        ui["bar"].set(0)
+        ui["label"].configure(text_color=TEXT_MUTED, text=t("svc_phase_downloading", pct=0))
+        ui["box"].pack(fill="x", padx=14, pady=(0, 8))
+        anim = {"phase": "downloading", "frac": 0.0, "cur": 0.0, "step": 0, "phase_step": 0,
+                "last_phase": "downloading", "final": None, "error": ""}
+        self._svc_anim[name] = anim
+
+        def progress(phase, fraction=None):
+            anim["phase"] = phase
+            if fraction is not None:
+                try:
+                    anim["frac"] = max(0.0, min(1.0, float(fraction)))
+                except (TypeError, ValueError):
+                    pass
+
+        def worker():
+            try:
+                services_update.install_update(update, progress=progress, confirm=lambda *a, **k: True)
+                anim["final"] = "ok"
+            except Exception as exc:
+                anim["error"] = str(exc) or t("svc_error_generic")
+                anim["final"] = "error"
+        threading.Thread(target=worker, daemon=True).start()
+        self._tick_service_anim(name, update, on_done)
+
+    # Tramo de la barra por fase: la descarga ocupa el 70 %; el resto avanza por fases
+    _SVC_PHASE_TARGET = {"verifying": 0.72, "installing": 0.85, "starting": 0.96, "done": 1.0}
+
+    def _tick_service_anim(self, name, update, on_done):
+        """Un fotograma (~30 ms): acerca la barra a su objetivo sin saltos y hace pulsar el color."""
+        anim = self._svc_anim.get(name)
+        if anim is None:
+            return
+        ui = self._svc_ui[name]
+        anim["step"] += 1
+        phase = "done" if anim["final"] == "ok" else anim["phase"]
+        if phase != anim["last_phase"]:
+            anim["last_phase"], anim["phase_step"] = phase, 0
+        anim["phase_step"] += 1
+
+        if anim["final"] == "error":
+            ui["bar"].configure(progress_color=RED_ERROR)
+            msg = " ".join(anim["error"].split())
+            ui["label"].configure(text_color=RED_ERROR, text=msg if len(msg) <= 90 else msg[:87] + "...")
+            self._finish_service_update(name, update, False, 8000, on_done)
+            return
+
+        if phase == "downloading":
+            target = 0.7 * anim["frac"]
+            ui["bar"].configure(progress_color=GREEN_SUCCESS)
+            ui["label"].configure(text=t("svc_phase_downloading", pct=int(anim["frac"] * 100)))
+        else:
+            target = self._SVC_PHASE_TARGET.get(phase, 0.85)
+            if phase in ("installing", "verifying"):  # avance lento para que nunca parezca detenida
+                target = min(target + 0.0004 * anim["phase_step"], target + 0.09)
+            if phase == "done":
+                ui["bar"].configure(progress_color=GREEN_SUCCESS)
+            else:
+                wave = 0.5 + 0.5 * math.sin(anim["step"] * 0.2)  # pulso leve del color
+                ui["bar"].configure(progress_color=self._blend(GREEN_SUCCESS, "#A7F3D0", 0.55 * wave))
+                dots = "." * ((anim["step"] // 8) % 4)
+                key = f"svc_phase_{phase}" if phase in ("verifying", "installing", "starting") else "svc_phase_installing"
+                ui["label"].configure(text=t(key) + dots)
+        cur = anim["cur"]
+        if target > cur:
+            cur = min(target, cur + max((target - cur) * 0.12, 0.002))
+        anim["cur"] = cur
+        ui["bar"].set(cur)
+
+        if phase == "done" and cur >= 0.995:
+            ui["bar"].set(1)
+            ui["label"].configure(text_color=GREEN_SUCCESS, text=t("svc_phase_done"))
+            self._finish_service_update(name, update, True, 3000, on_done)
+            return
+        self.after(30, lambda: self._tick_service_anim(name, update, on_done))
+
+    def _finish_service_update(self, name, update, ok, hide_ms, on_done):
+        """Cierra la animación: libera el servicio, programa ocultar la barra y refresca el estado."""
+        self._svc_hide_jobs[name] = self.after(hide_ms, lambda: self._hide_service_progress(name))
+        self._svc_anim.pop(name, None)
+        self._svc_busy.discard(name)
+        self._service_switch(name).configure(state="normal")
+        self._lock_master(False)
+        if ok:
+            self._svc_updates.pop(update.get("id"), None)
+        self._sync_update_ui()
+        self.refresh_status()
+        if on_done:
+            on_done(ok)
+
+    def _hide_service_progress(self, name):
+        self._svc_hide_jobs.pop(name, None)
+        if name in self._svc_busy:
+            return
+        ui = self._svc_ui[name]
+        ui["box"].pack_forget()
+        ui["bar"].configure(progress_color=GREEN_SUCCESS)
 
     def build_quick_actions(self):
         self.lbl_quick = ctk.CTkLabel(self.view_container, text=t("quick_actions_title"),
@@ -683,31 +968,30 @@ class AetherDribbbleApp(ctk.CTk):
     def refresh_status(self):
         status = core.get_status()
 
-        if status["nginx"]["running"]:
-            self.card_nginx.configure(fg_color=BG_CARD_HIGHLIGHT)
-            self.badge_nginx.configure(text=t("status_online"), fg_color="#10B981", text_color="#FFFFFF")
-        else:
-            self.card_nginx.configure(fg_color="#1E293B")
-            self.badge_nginx.configure(text=t("status_offline"), fg_color="#0F172A", text_color=TEXT_STATUS_OFF)
+        self._paint_service_card(self.card_nginx, self.dot_nginx, status["nginx"]["running"])
+        self._paint_service_card(self.card_php, self.dot_php, status["php"]["running"])
+        self._paint_service_card(self.card_db, self.dot_db, status["mariadb"]["running"])
+
+        self._paint_service_switch("nginx", status["nginx"]["running"])
+        self._paint_service_switch("php", status["php"]["running"])
+        self._paint_service_switch("mariadb", status["mariadb"]["running"])
 
         php_v = status["php"]["version"]
         self.label_php_title.configure(text=f"PHP FastCGI ({php_v})")
         if self.php_var.get() != php_v:
             self.php_var.set(php_v)
 
-        if status["mariadb"]["running"]:
-            self.badge_db.configure(text=t("status_online"), fg_color="#064E3B", text_color="#34D399")
-        else:
-            self.badge_db.configure(text=t("status_offline"), fg_color=BG_MAIN, text_color=TEXT_STATUS_OFF)
-
+        busy = getattr(self, "_master_busy", False)
         if status["all_running"]:
-            self.btn_master.configure(text=t("btn_stop_stack"), fg_color=RED_ERROR, hover_color="#DC2626")
+            if not busy:
+                self.btn_master.configure(text=t("btn_stop_stack"), fg_color=RED_ERROR, hover_color="#DC2626")
             if hasattr(self, "badge_stack_status"):
                 self.badge_stack_status.configure(text=t("status_online"), fg_color="#064E3B", text_color="#34D399")
             if hasattr(self, "ram_lbl"):
                 self.ram_lbl.configure(text=t("ram_stack_active"))
         else:
-            self.btn_master.configure(text=t("btn_start_stack"), fg_color=GREEN_SUCCESS, hover_color="#059669")
+            if not busy:
+                self.btn_master.configure(text=t("btn_start_stack"), fg_color=GREEN_SUCCESS, hover_color="#059669")
             if hasattr(self, "badge_stack_status"):
                 self.badge_stack_status.configure(text=t("status_standby"), fg_color="#1E293B", text_color=TEXT_STATUS_OFF)
             if hasattr(self, "ram_lbl"):
@@ -731,6 +1015,7 @@ class AetherDribbbleApp(ctk.CTk):
         if hasattr(self, "port_db_lbl"):
             self.port_db_lbl.configure(text=t("mariadb_card_sub", port=db_port))
 
+        self._sync_update_ui()
         self.update_tray(status)
 
     def toggle_language(self):
@@ -810,6 +1095,8 @@ class AetherDribbbleApp(ctk.CTk):
             if str(self.btn_update.cget("state")) != "disabled":
                 self.btn_update.configure(text=self._update_btn_text())
 
+        self._sync_update_ui()
+
         # 6. Refrescar estado y lista de proyectos
         self.refresh_status()
         self.load_projects_list()
@@ -829,17 +1116,45 @@ class AetherDribbbleApp(ctk.CTk):
             pass
         self.after(3000, self.auto_refresh_loop)
 
+    @staticmethod
+    def _blend(c1, c2, f):
+        """Mezcla dos colores #RRGGBB: f=0 devuelve c1, f=1 devuelve c2."""
+        a = [int(c1[i:i + 2], 16) for i in (1, 3, 5)]
+        b = [int(c2[i:i + 2], 16) for i in (1, 3, 5)]
+        return "#" + "".join(f"{round(x + (y - x) * f):02X}" for x, y in zip(a, b))
+
+    def _animate_master(self, base, step=0):
+        """Anima el botón principal mientras trabaja: puntos que avanzan y color que pulsa."""
+        if not getattr(self, "_master_busy", False):
+            return
+        dots = "." * (step % 4)
+        wave = abs(((step % 16) / 8) - 1)  # 1 -> 0 -> 1: sube y baja suave
+        self.btn_master.configure(text=t("processing").rstrip(".") + dots,
+                                  fg_color=self._blend(base, "#000000", 0.35 * wave))
+        self.after(120, lambda: self._animate_master(base, step + 1))
+
     def toggle_services(self):
+        if getattr(self, "_master_busy", False) or getattr(self, "_svc_busy", None):
+            return
         status = core.get_status()
-        self.btn_master.configure(text=t("processing"), state="disabled")
-        self.update()
+        base = RED_ERROR if status["all_running"] else GREEN_SUCCESS
+        self._master_busy = True
+        self.btn_master.configure(state="disabled", text_color_disabled="#FFFFFF")
+        self._animate_master(base)
+
+        def finish():
+            self._master_busy = False
+            self.btn_master.configure(state="normal")
+            self.refresh_status()
 
         def run():
-            if status["all_running"]:
-                core.stop_services()
-            else:
-                core.start_services(self.php_var.get())
-            self.after(100, lambda: [self.btn_master.configure(state="normal"), self.refresh_status()])
+            try:
+                if status["all_running"]:
+                    core.stop_services()
+                else:
+                    core.start_services(self.php_var.get())
+            finally:
+                self.after(100, finish)
 
         threading.Thread(target=run, daemon=True).start()
 
@@ -851,14 +1166,27 @@ class AetherDribbbleApp(ctk.CTk):
         threading.Thread(target=run, daemon=True).start()
 
     def center_modal(self, modal, width, height):
+        """Centra el diálogo sobre la ventana principal.
+
+        CustomTkinter escala el tamaño con el zoom de Windows pero no la posición,
+        por eso se centra con el tamaño real en píxeles y se mantiene dentro de la pantalla.
+        """
         modal.update_idletasks()
         self.update_idletasks()
-        p_x = self.winfo_rootx()
-        p_y = self.winfo_rooty()
-        p_w = self.winfo_width()
-        p_h = self.winfo_height()
-        x = max(0, p_x + (p_w - width) // 2)
-        y = max(0, p_y + (p_h - height) // 2)
+        try:
+            scale = modal._get_window_scaling()
+        except Exception:
+            scale = 1.0
+        real_w, real_h = int(width * scale), int(height * scale)
+        # La posición del diálogo incluye su barra de título: se compensa igual que en la ventana principal
+        bar = max(0, self.winfo_rooty() - self.winfo_y())
+        x = self.winfo_x() + (self.winfo_width() - real_w) // 2
+        y = self.winfo_y() + (self.winfo_height() + bar - (real_h + bar)) // 2
+        # winfo_screen* viene en unidades lógicas; las posiciones, en píxeles reales
+        screen_w = int(self.winfo_screenwidth() * scale)
+        screen_h = int(self.winfo_screenheight() * scale)
+        x = max(0, min(x, screen_w - real_w))
+        y = max(0, min(y, screen_h - real_h))
         modal.geometry(f"{width}x{height}+{x}+{y}")
         self._apply_window_icon(modal)
 
@@ -869,7 +1197,7 @@ class AetherDribbbleApp(ctk.CTk):
             except Exception:
                 pass
 
-    def show_dark_alert(self, title, message, alert_type="info", callback=None):
+    def show_dark_alert(self, title, message, alert_type="info", callback=None, height=210):
         win = ctk.CTkToplevel(self)
         win.title("AetherStack")
         win.resizable(False, False)
@@ -877,7 +1205,7 @@ class AetherDribbbleApp(ctk.CTk):
         win.attributes("-topmost", True)
         win.transient(self)
 
-        self.center_modal(win, 440, 210)
+        self.center_modal(win, 440, height)
 
         pad = ctk.CTkFrame(win, fg_color="transparent")
         pad.pack(fill="both", expand=True, padx=22, pady=18)
@@ -915,7 +1243,7 @@ class AetherDribbbleApp(ctk.CTk):
         win.after(80, btn.focus)
         return win
 
-    def show_dark_confirm(self, title, message, confirm_text="Eliminar", on_confirm=None, danger=True, require_text=None):
+    def show_dark_confirm(self, title, message, confirm_text="Eliminar", on_confirm=None, danger=True, require_text=None, height=210):
         win = ctk.CTkToplevel(self)
         win.title("AetherStack")
         win.resizable(False, False)
@@ -923,7 +1251,7 @@ class AetherDribbbleApp(ctk.CTk):
         win.attributes("-topmost", True)
         win.transient(self)
 
-        self.center_modal(win, 440, 210)
+        self.center_modal(win, 440, height)
 
         pad = ctk.CTkFrame(win, fg_color="transparent")
         pad.pack(fill="both", expand=True, padx=22, pady=18)
@@ -1120,7 +1448,7 @@ class AetherDribbbleApp(ctk.CTk):
         win.configure(fg_color=BG_CARD)
         win.attributes('-topmost', True)
         win.transient(self)
-        self.center_modal(win, 450, 430)
+        self.center_modal(win, 450, 470)
 
         ctk.CTkLabel(win, text=t("settings_title"), font=ctk.CTkFont(size=16, weight="bold"),
                      text_color=TEXT_DARK).pack(anchor="w", padx=22, pady=(18, 4))
@@ -1187,6 +1515,13 @@ class AetherDribbbleApp(ctk.CTk):
         ctk.CTkLabel(win, text=t("settings_hosts_hint"), font=ctk.CTkFont(size=10), text_color=TEXT_MUTED,
                      wraplength=400, justify="left").pack(anchor="w", padx=22, pady=(0, 2))
 
+        auto_php_var = ctk.BooleanVar(value=bool(self.state_data.get("auto_php_patches", False)))
+        ctk.CTkCheckBox(win, text=t("settings_auto_php"), variable=auto_php_var,
+                        font=ctk.CTkFont(size=11), text_color=TEXT_DARK,
+                        fg_color=ACCENT_BLUE, hover_color="#1D4ED8", border_color=BTN_SEC_HOVER,
+                        checkmark_color="#FFFFFF", checkbox_width=18, checkbox_height=18,
+                        corner_radius=5).pack(anchor="w", padx=22, pady=(12, 0))
+
         def save():
             projects_dir = entry_dir.get().strip()
             try:
@@ -1202,7 +1537,8 @@ class AetherDribbbleApp(ctk.CTk):
             new_conf = {
                 "projects_dir": projects_dir,
                 "nginx_port": nginx_port,
-                "mariadb_port": db_port
+                "mariadb_port": db_port,
+                "auto_php_patches": bool(auto_php_var.get())
             }
             core.update_global_config(new_conf)
             self.state_data = core.load_state()

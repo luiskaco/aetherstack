@@ -5,10 +5,10 @@
 **High-Performance, Weightless Local Development Suite for Windows**  
 *Modern, ultra-lightweight and portable local dev environment for PHP, Laravel and WordPress.*
 
-[![PHP Versions](https://img.shields.io/badge/PHP-8.1%20%7C%208.2%20%7C%208.3%20%7C%208.4%20%7C%208.5-777BB4?style=for-the-badge&logo=php&logoColor=white)](https://www.php.net/)
-[![Nginx](https://img.shields.io/badge/Nginx-1.28%20Stable-009639?style=for-the-badge&logo=nginx&logoColor=white)](https://nginx.org/)
+[![PHP Versions](https://img.shields.io/badge/PHP-8.2%20%7C%208.3%20%7C%208.4%20%7C%208.5-777BB4?style=for-the-badge&logo=php&logoColor=white)](https://www.php.net/)
+[![Nginx](https://img.shields.io/badge/Nginx-1.30%20Stable-009639?style=for-the-badge&logo=nginx&logoColor=white)](https://nginx.org/)
 [![MariaDB](https://img.shields.io/badge/MariaDB-11.8%20LTS%20(Port%203307)-C0765A?style=for-the-badge&logo=mariadb&logoColor=white)](https://mariadb.org/)
-[![HeidiSQL](https://img.shields.io/badge/HeidiSQL-v12.22%20Portable-1E3A8A?style=for-the-badge&logo=mysql&logoColor=white)](https://www.heidisql.com/)
+[![HeidiSQL](https://img.shields.io/badge/HeidiSQL-v12.23%20Portable-1E3A8A?style=for-the-badge&logo=mysql&logoColor=white)](https://www.heidisql.com/)
 [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://microsoft.com)
 
@@ -59,7 +59,7 @@ The entire stack is **100% portable and self-contained**: it does not touch the 
 | **RAM Memory Footprint** | **< 95 MB** | ~180-250 MB | ~2.5 GB - 4.5 GB | ~250-400 MB |
 | **Popups / Donation Prompts** | **0 (Completely clean)** | Frequent | Notifications | None |
 | **Port Conflicts (MySQL)** | **No conflict (3307)** | Uses 3306 | Uses 3306 | Uses 3306 |
-| **PHP Version Switcher** | **8.1, 8.2, 8.3, 8.4, 8.5** | Manual | Via Dockerfile | Complex manual setup |
+| **PHP Version Switcher** | **8.2, 8.3, 8.4, 8.5** | Manual | Via Dockerfile | Complex manual setup |
 | **Database Manager** | **Integrated Portable HeidiSQL** | External HeidiSQL | Container phpMyAdmin | Web phpMyAdmin |
 | **Portability** | **100% Self-contained** | Semi-portable | Not portable | Fixed installer |
 
@@ -69,10 +69,10 @@ The entire stack is **100% portable and self-contained**: it does not touch the 
 
 | Service | Version / Detail | Port | Protocol |
 | :--- | :--- | :---: | :--- |
-| **Nginx** | 1.28.0 Mainline optimized for Windows | `80` | HTTP / FastCGI Proxy |
-| **PHP Engine** | 8.1, 8.2, 8.3, 8.4, and 8.5 (NTS x64) | `9000` | FastCGI Daemon |
+| **Nginx** | 1.30.8 Stable optimized for Windows | `80` | HTTP / FastCGI Proxy |
+| **PHP Engine** | 8.2, 8.3, 8.4, and 8.5 (NTS x64) | `9000` | FastCGI Daemon |
 | **MariaDB** | 11.8.x LTS Portable Edition | `3307` | TCP/IP (Avoids default 3306 conflict) |
-| **HeidiSQL** | 12.22 Portable Edition (dark theme) | Desktop | Native Windows GUI |
+| **HeidiSQL** | 12.23 Portable Edition (dark theme) | Desktop | Native Windows GUI |
 | **Composer** | 2.8.x Portable PHAR with isolated cache | CLI | CLI Package Manager |
 | **Aether Console** | Native desktop client (SaaS Dark UI) | GUI | Python CustomTkinter 5.2+ |
 
@@ -81,7 +81,7 @@ The entire stack is **100% portable and self-contained**: it does not touch the 
 ### 4. Key Features
 
 #### ⚡ On-The-Fly Multi-Version PHP Switcher
-Switch between **PHP 8.1, 8.2, 8.3, 8.4, and 8.5** with a single click from the top dropdown menu. The FastCGI service switches seamlessly in the background without restarting Nginx or interrupting active work.
+Switch between **PHP 8.2, 8.3, 8.4, and 8.5** with a single click from the top dropdown menu. The FastCGI service switches seamlessly in the background without restarting Nginx or interrupting active work.
 
 #### 🚀 1-Click Automated Scaffolders
 - **Laravel:** Downloads the official release via Composer, provisions the MariaDB database (`<name>_db`), configures the `.env` file with port `3307`, and creates the Virtual Host pointing to `/public`.
@@ -107,10 +107,10 @@ All internal paths across MariaDB (`my.ini`), Nginx (`nginx.conf`, vhosts), PHP 
 aetherstack/
 ├── bin/                       # Portable ecosystem binaries
 │   ├── composer/              # Composer PHAR and runner script
-│   ├── heidisql/              # HeidiSQL Portable v12.22
+│   ├── heidisql/              # HeidiSQL Portable v12.23
 │   ├── mariadb/               # MariaDB 11.8 engine and CLI utilities
-│   ├── nginx/                 # Nginx 1.28 web server
-│   └── php/                   # Isolated PHP versions (8.1, 8.2, 8.3, 8.4, 8.5)
+│   ├── nginx/                 # Nginx 1.30 web server
+│   └── php/                   # Isolated PHP versions (8.2, 8.3, 8.4, 8.5)
 ├── conf/                      # Master configuration files
 │   ├── my.ini                 # MariaDB configuration (port 3307)
 │   ├── nginx.conf             # Nginx master config with FastCGI upstream
@@ -265,7 +265,7 @@ Todo el stack es **100% portable y autocontenido**: no escribe en el Registro de
 | **Consumo de Memoria (RAM)** | **< 95 MB** | ~180-250 MB | ~2.5 GB - 4.5 GB | ~250-400 MB |
 | **Ventanas emergentes / Donaciones** | **0 (Totalmente limpio)** | Frecuentes | Notificaciones | Ninguno |
 | **Conflictos de Puerto (MySQL)** | **Sin conflicto (3307)** | Ocupa 3306 | Ocupa 3306 | Ocupa 3306 |
-| **Conmutador de PHP** | **8.1, 8.2, 8.3, 8.4, 8.5** | Manual | Vía Dockerfile | Manual complejo |
+| **Conmutador de PHP** | **8.2, 8.3, 8.4, 8.5** | Manual | Vía Dockerfile | Manual complejo |
 | **Gestor de Base de Datos** | **HeidiSQL Portable integrado** | HeidiSQL externo | phpMyAdmin contenedor | phpMyAdmin web |
 | **Portabilidad** | **100% Autocontenido** | Semi-portable | No portable | Instalador fijo |
 
@@ -275,10 +275,10 @@ Todo el stack es **100% portable y autocontenido**: no escribe en el Registro de
 
 | Servicio | Versión / Detalle | Puerto | Protocolo |
 | :--- | :--- | :---: | :--- |
-| **Nginx** | 1.28.0 Mainline optimizado para Windows | `80` | HTTP / FastCGI Proxy |
-| **PHP Engine** | 8.1, 8.2, 8.3, 8.4 y 8.5 (NTS x64) | `9000` | FastCGI Daemon |
+| **Nginx** | 1.30.8 Stable optimizado para Windows | `80` | HTTP / FastCGI Proxy |
+| **PHP Engine** | 8.2, 8.3, 8.4 y 8.5 (NTS x64) | `9000` | FastCGI Daemon |
 | **MariaDB** | 11.8.x LTS Portable Edition | `3307` | TCP/IP (Evita colisión con 3306) |
-| **HeidiSQL** | 12.22 Portable Edition (modo oscuro) | Desktop | GUI nativa de Windows |
+| **HeidiSQL** | 12.23 Portable Edition (modo oscuro) | Desktop | GUI nativa de Windows |
 | **Composer** | 2.8.x Portable PHAR con cache aislada | CLI | CLI Package Manager |
 | **Aether Console** | Cliente de escritorio nativo (SaaS Dark UI) | GUI | Python CustomTkinter 5.2+ |
 
@@ -287,7 +287,7 @@ Todo el stack es **100% portable y autocontenido**: no escribe en el Registro de
 ### 4. Características Principales
 
 #### ⚡ Conmutador Multi-Versión de PHP en Caliente
-Alterna entre **PHP 8.1, 8.2, 8.3, 8.4 y 8.5** con un solo clic desde el menú desplegable en la barra superior. El servicio FastCGI se conmuta en segundo plano sin reiniciar Nginx ni perder la sesión de trabajo.
+Alterna entre **PHP 8.2, 8.3, 8.4 y 8.5** con un solo clic desde el menú desplegable en la barra superior. El servicio FastCGI se conmuta en segundo plano sin reiniciar Nginx ni perder la sesión de trabajo.
 
 #### 🚀 Scaffolders Automatizados en 1 Clic
 - **Laravel:** Descarga la versión oficial vía Composer, crea la base de datos asociada (`<nombre>_db`), configura el archivo `.env` con el puerto `3307` y genera el Virtual Host con DocumentRoot en `/public`.
@@ -313,10 +313,10 @@ Todas las rutas internas de MariaDB (`my.ini`), Nginx (`nginx.conf`, vhosts), PH
 aetherstack/
 ├── bin/                       # Binarios portables del ecosistema
 │   ├── composer/              # Composer PHAR y script de ejecución
-│   ├── heidisql/              # HeidiSQL Portable v12.22
+│   ├── heidisql/              # HeidiSQL Portable v12.23
 │   ├── mariadb/               # Motor y herramientas CLI de MariaDB 11.8
-│   ├── nginx/                 # Servidor web Nginx 1.28
-│   └── php/                   # Versiones de PHP aisladas (8.1, 8.2, 8.3, 8.4, 8.5)
+│   ├── nginx/                 # Servidor web Nginx 1.30
+│   └── php/                   # Versiones de PHP aisladas (8.2, 8.3, 8.4, 8.5)
 ├── conf/                      # Archivos de configuración maestros
 │   ├── my.ini                 # Configuración de MariaDB (puerto 3307)
 │   ├── nginx.conf             # Servidor maestro Nginx con upstream FastCGI

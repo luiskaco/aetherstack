@@ -9,9 +9,18 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Sin publicar]
 
 ### Corregido
+- **Diálogos descentrados:** con el zoom de Windows en 200 % la ventana de Configuración (y los demás avisos) salía corrida a la derecha y abajo, con el botón Guardar cortado. Ahora se centran sobre la ventana principal.
 - **Ventana vacía al crear un proyecto:** el aviso de éxito o error fallaba al armarse y quedaba una ventana en blanco sin mensaje.
 
+### Añadido
+- **Actualizaciones de servicios (ADR-006):** la app avisa cuando hay versión nueva de PHP, Nginx, MariaDB, Composer o HeidiSQL y la instala con un clic. La lista va firmada por el autor, se hace copia antes y se vuelve atrás sola si algo falla. Barra de progreso fina con fases (descargando, verificando, instalando, listo). MariaDB siempre pide confirmación y copia de datos. Opción, apagada por defecto, para instalar parches de PHP solos. Herramienta `tools/build_services_manifest.py` y guía en `RUNBOOK.md` § 8.
+- **Iniciar y detener cada servicio por separado:** cada tarjeta (Nginx, PHP y MariaDB) tiene su propio interruptor. El botón general sigue iniciando o deteniendo todo.
+- **Animación de proceso en el botón Iniciar/Detener Stack:** mientras trabaja, los puntos avanzan y el color pulsa; el texto es legible y el refresco automático ya no lo pisa.
+
 ### Cambiado
+- **Servicios en tres filas finas:** iguales y sin etiqueta OFFLINE, con el interruptor a la derecha. Un punto de estado junto al nombre y el borde verde indican si el servicio corre; el interruptor lo inicia o lo detiene.
+- **Servicios actualizados:** PHP 8.5.13, 8.4.28, 8.3.37 y 8.2.36 (parches de seguridad), Nginx 1.30.8 (rama estable), MariaDB 11.8.10, Composer 2.11.3 y HeidiSQL 12.23.
+- **PHP 8.1 eliminado:** ya no tiene soporte oficial. El selector queda con 8.2 a 8.5.
 - **Documentos de `docs/` migrados a la estructura nueva:** `01_PRD`, `02_TASKS` (solo lo abierto), `03_DECISIONS` (con índice y las 3 decisiones que estaban en la arquitectura), `04_CHANGELOG`, `ARCHITECTURE` (une diseño y especificaciones), `DATA_MODEL`, `TESTING` y `RUNBOOK`. Se agrega `AGENTS.md`. Sin cambios de código: el actualizador acepta todo `docs/`.
 
 ## [1.2.6] - 2026-11-13

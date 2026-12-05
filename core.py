@@ -102,7 +102,8 @@ DEFAULT_CONFIG = {
     "check_updates": True,
     "vhost_tld": vhosts.DEFAULT_TLD,
     "close_to_tray": True,
-    "php_workers": vhosts.DEFAULT_PHP_WORKERS
+    "php_workers": vhosts.DEFAULT_PHP_WORKERS,
+    "auto_php_patches": False
 }
 
 def load_state():
@@ -129,6 +130,9 @@ def _sanitize_state(conf):
     workers = conf.get("php_workers")
     if not (isinstance(workers, int) and not isinstance(workers, bool) and 1 <= workers <= 16):
         conf["php_workers"] = DEFAULT_CONFIG["php_workers"]
+    # Parches de PHP automáticos: solo un booleano real; cualquier otra cosa vuelve a apagado
+    if not isinstance(conf.get("auto_php_patches"), bool):
+        conf["auto_php_patches"] = DEFAULT_CONFIG["auto_php_patches"]
     if conf["php_port"] + conf["php_workers"] > 65535:
         conf["php_port"] = DEFAULT_CONFIG["php_port"]
     return conf
@@ -543,7 +547,8 @@ def update_global_config(new_config):
         
     return get_status()
 
-def start_services(php_version=None):
+def _prepare_runtime(php_version=None):
+    """Guarda la versión de PHP elegida y regenera las configuraciones. Devuelve el estado."""
     state = load_state()
     if php_version:
         state["php_version"] = php_version
@@ -553,49 +558,79 @@ def start_services(php_version=None):
     update_nginx_config()
     update_php_configs()
     sync_vhosts_paths()
+    return state
 
-    php_ver = state.get("php_version", "8.4")
-    nginx_dir = os.path.join(BIN_DIR, "nginx")
-    nginx_exe = os.path.join(nginx_dir, "nginx.exe")
-    
-    php_dir = os.path.join(BIN_DIR, "php", f"php-{php_ver}")
-    php_cgi = os.path.join(php_dir, "php-cgi.exe")
-    php_ini = os.path.join(php_dir, "php.ini")
-    
+def _start_mariadb(state):
+    if is_port_in_use(state["mariadb_port"]):
+        return
     mariadb_dir = os.path.join(BIN_DIR, "mariadb")
     mariadbd_exe = os.path.join(mariadb_dir, "mariadbd.exe")
     mariadb_ini = os.path.join(CONF_DIR, "my.ini")
+    cmd = f'start /b "" "{mariadbd_exe}" --defaults-file="{mariadb_ini}"'
+    subprocess.Popen(cmd, shell=True, cwd=mariadb_dir, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-    # 1. MariaDB
-    if not is_port_in_use(state["mariadb_port"]):
-        cmd = f'start /b "" "{mariadbd_exe}" --defaults-file="{mariadb_ini}"'
-        subprocess.Popen(cmd, shell=True, cwd=mariadb_dir, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+def _start_php(state):
+    php_dir = os.path.join(BIN_DIR, "php", f"php-{state.get('php_version', '8.4')}")
+    start_php_workers(state, os.path.join(php_dir, "php-cgi.exe"), os.path.join(php_dir, "php.ini"), php_dir)
 
-    # 2. PHP FastCGI
-    start_php_workers(state, php_cgi, php_ini, php_dir)
-
-    # 3. Nginx
-    if not is_port_in_use(state["nginx_port"]):
-        cmd = f'start /b "" "{nginx_exe}" -p "{nginx_dir}"'
-        subprocess.Popen(cmd, shell=True, cwd=nginx_dir, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-    time.sleep(1.2)
-    return get_status()
-
-def stop_services():
+def _start_nginx(state):
+    if is_port_in_use(state["nginx_port"]):
+        return
     nginx_dir = os.path.join(BIN_DIR, "nginx")
-    nginx_exe = os.path.join(nginx_dir, "nginx.exe")
-    try:
-        subprocess.run([nginx_exe, "-s", "stop", "-p", nginx_dir], cwd=nginx_dir, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
-    except Exception:
-        pass
+    cmd = f'start /b "" "{os.path.join(nginx_dir, "nginx.exe")}" -p "{nginx_dir}"'
+    subprocess.Popen(cmd, shell=True, cwd=nginx_dir, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-    for proc in ["nginx.exe", "php-cgi.exe", "mariadbd.exe", "mysqld.exe"]:
+def _kill(*procs):
+    for proc in procs:
         try:
             subprocess.run(f"taskkill /F /IM {proc} /T", shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except Exception:
             pass
 
+def _stop_nginx():
+    nginx_dir = os.path.join(BIN_DIR, "nginx")
+    try:
+        subprocess.run([os.path.join(nginx_dir, "nginx.exe"), "-s", "stop", "-p", nginx_dir], cwd=nginx_dir,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
+    except Exception:
+        pass
+    _kill("nginx.exe")
+
+SERVICES = ("nginx", "php", "mariadb")
+
+def start_services(php_version=None):
+    state = _prepare_runtime(php_version)
+    _start_mariadb(state)
+    _start_php(state)
+    _start_nginx(state)
+    time.sleep(1.2)
+    return get_status()
+
+def stop_services():
+    _stop_nginx()
+    _kill("php-cgi.exe", "mariadbd.exe", "mysqld.exe")
+    time.sleep(0.5)
+    return get_status()
+
+def start_service(name):
+    """Inicia un solo servicio (nginx, php o mariadb)."""
+    if name not in SERVICES:
+        raise ValueError(f"Servicio desconocido: {name}")
+    state = _prepare_runtime()
+    {"nginx": _start_nginx, "php": _start_php, "mariadb": _start_mariadb}[name](state)
+    time.sleep(1.0)
+    return get_status()
+
+def stop_service(name):
+    """Detiene un solo servicio (nginx, php o mariadb)."""
+    if name not in SERVICES:
+        raise ValueError(f"Servicio desconocido: {name}")
+    if name == "nginx":
+        _stop_nginx()
+    elif name == "php":
+        _kill("php-cgi.exe")
+    else:
+        _kill("mariadbd.exe", "mysqld.exe")
     time.sleep(0.5)
     return get_status()
 

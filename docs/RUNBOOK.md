@@ -93,3 +93,37 @@ Probado con el proyecto piloto `frutiflex`. Laragon no se modifica en ningún pa
 7. **Rendimiento:** AetherStack ajusta OPcache y `realpath_cache` en cada arranque (`phpini.py`). Si un sitio tarda decenas de segundos, mira primero la CPU de los `php-cgi`: con la caché llena PHP recompila todo en cada petición.
 8. **Mover `www` a la carpeta definitiva** (hecho el 2026-11-10 tras reiniciar el PC; el intento del 2026-11-09 falló por un proceso que retenía la carpeta; con `Move-Item`, ya que `Rename-Item` no admite rutas completas). Antes: cierra Laragon, terminales, editores y sesiones de Claude con carpetas dentro de `www`; si el movimiento da "Acceso denegado", hay un proceso retenido (busca en `Win32_Process` líneas de comandos que mencionen la ruta). Pasos: detener el stack; la carpeta destino debe estar vacía (o contener solo el `index.html` que genera AetherStack); renombrar `www` al destino (mismo disco = instantáneo); `core.update_global_config({"projects_dir": <destino>})`; `core.adopt_existing_projects()` para regenerar los virtual hosts con la ruta nueva (los dominios del `hosts` no cambian); iniciar el stack y verificar los sitios. Si algo falla, el movimiento se revierte renombrando de vuelta.
 9. Solo cuando `www` ya esté movida y los sitios verificados desde la ruta nueva, desinstala Laragon. Antes de hacerlo, conserva `respaldo-laragon-*` (copia de las bases) hasta estar seguro de que no la necesitas.
+
+---
+
+## 8. Publicar actualizaciones de servicios
+Los servicios (PHP, Nginx, Composer, HeidiSQL) se actualizan sin sacar una versión nueva de la app. Se publican como paquetes zip más una lista firmada, en el release `services-latest`.
+
+**Por qué `services-latest` no puede ser "latest":** el actualizador de código de la app consulta `/releases/latest` (`RELEASES_API` en `core.py`). Si este release se marcara como latest, la app lo tomaría por una versión nueva de AetherStack y no encontraría el paquete de código. Por eso se crea siempre con `--latest=false` y se sube con `--clobber`, sin crear otro release.
+
+**Probar y publicar una versión nueva**
+1. Descarga el binario oficial (por ejemplo PHP 8.4.13) y descomprímelo en una carpeta de prueba.
+2. Pruébalo en tu AetherStack: reemplaza la carpeta en `bin/`, arranca el stack y abre un sitio WordPress y uno Laravel.
+3. Empaquétalo (el id es `php-8.2`, `php-8.3`, `php-8.4`, `php-8.5`, `nginx`, `composer` o `heidisql`):
+   ```cmd
+   python tools/build_services_manifest.py pack php-8.4 8.4.13 C:\ruta\php-8.4.13
+   ```
+   Excluye `data/`, `logs/`, `*.log`, `*.pyc`, `Backups/` y `tabs.ini`. Aborta si encuentra tu usuario de Windows, tu email de git o el nombre del equipo, y avisa si un `.ini` o `.conf` trae rutas con letra de unidad.
+4. Junta en una sola carpeta (por ejemplo `dist/services`) el zip de cada servicio que debe aparecer en la lista, uno por servicio. Los servicios que no estén en la carpeta desaparecen de la lista.
+5. Genera y firma la lista, subiendo el número de serie respecto al último publicado:
+   ```cmd
+   python tools/build_services_manifest.py build dist/services --serial 4
+   ```
+   Necesita tu clave de firma (§ 6) y aborta si no coincide con `RELEASE_PUBLIC_KEY`. `--min-app-version` indica desde qué versión de la app se puede aplicar la lista; por defecto usa la `VERSION` actual de `core.py`.
+6. Sube los archivos con los comandos que imprime el build. La primera vez, crea el release:
+   ```cmd
+   gh release create services-latest --latest=false --title "Servicios" --notes "Paquetes de servicios de AetherStack"
+   gh release upload services-latest <zips> dist/AetherStack-services.json dist/AetherStack-services.json.sig --clobber
+   ```
+   Sube primero los zips y al final el `.json` y el `.sig`, para que nadie vea una lista que apunta a paquetes aún no publicados.
+
+**El serial:** es un entero que solo sube. La app rechaza una lista con serial menor al último que aceptó (el mismo serial sí se acepta, así que reabrir la app no da error), y así nadie puede reponer una lista vieja. Súbelo en 1 en cada publicación, aunque cambie un solo servicio.
+
+**Si se publicó algo malo:** no borres ni edites archivos. Reconstruye la carpeta con la versión anterior del servicio afectado (sus zips guardados) y publica una lista nueva con un serial mayor. Las instalaciones que ya aplicaron la versión mala recibirán la anterior como una actualización más.
+
+**MariaDB nunca se instala sola.** Aunque el id `mariadb` exista, la app solo avisa de que hay una versión nueva: una actualización cambia el formato de los datos y puede dejar las bases ilegibles. Cualquier cambio de MariaDB se hace a mano, con un respaldo previo (§ 3).
