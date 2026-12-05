@@ -9,6 +9,7 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Sin publicar]
 
 ### Corregido
+- **Aviso de actualizaciones de servicios:** ahora tiene el botón "Actualizar todo". Antes solo informaba y parecía que la actualización no funcionaba. Probado de verdad: Nginx 1.30.8 a 1.31.10 desde `services-latest`.
 - **Diálogos descentrados:** con el zoom de Windows en 200 % la ventana de Configuración (y los demás avisos) salía corrida a la derecha y abajo, con el botón Guardar cortado. Ahora se centran sobre la ventana principal.
 - **Ventana vacía al crear un proyecto:** el aviso de éxito o error fallaba al armarse y quedaba una ventana en blanco sin mensaje.
 

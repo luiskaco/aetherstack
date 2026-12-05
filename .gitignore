@@ -24,6 +24,7 @@ Desktop.ini
 
 # Estado generado por instalación (se crea al primer arranque)
 /conf/state.json
+/conf/services-installed.json
 /conf/nginx.conf
 /conf/my.ini
 /projects/

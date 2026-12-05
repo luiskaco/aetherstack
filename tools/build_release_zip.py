@@ -135,7 +135,7 @@ def scan_for_leaks(zip_path):
         "email de git": run_git("config", "user.email"),
         "nombre del equipo": socket.gethostname(),
     }
-    forbidden_names = ("edge_profile", "state.json", ".lnk", "/logs/", "/vhosts/")
+    forbidden_names = ("edge_profile", "state.json", "services-installed.json", ".lnk", "/logs/", "/vhosts/")
     problems = []
     with zipfile.ZipFile(zip_path) as z:
         for info in z.infolist():
