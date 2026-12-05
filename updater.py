@@ -34,7 +34,7 @@ ALLOWED_URL_PREFIX = "https://github.com/luiskaco/aetherstack/releases/download/
 MAX_ZIP_BYTES = 50 * 1024 * 1024
 
 # Clave pública Ed25519 de quien publica los releases (hex). La privada NO está en el repositorio.
-RELEASE_PUBLIC_KEY = "7142be68e0685297fdfe9be8598ed6a592ccfdba3cd439c3ac01339736468e60"
+RELEASE_PUBLIC_KEY = "16aa6a760513ccb2f470b0705a9974b33993d99a453b9fa73ccd69540c55d146"
 
 # Lista blanca de lo que una actualización puede escribir
 CODE_ROOT_FILES = [

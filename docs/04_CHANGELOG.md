@@ -18,6 +18,7 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 - **Animación de proceso en el botón Iniciar/Detener Stack:** mientras trabaja, los puntos avanzan y el color pulsa; el texto es legible y el refresco automático ya no lo pisa.
 
 ### Cambiado
+- **Clave de firma de releases renovada:** la anterior se perdió. La app incluye la clave pública nueva (`RELEASE_PUBLIC_KEY`). Las instalaciones previas (solo v1.2.x del autor) deben descargar el paquete portable una vez.
 - **Servicios en tres filas finas:** iguales y sin etiqueta OFFLINE, con el interruptor a la derecha. Un punto de estado junto al nombre y el borde verde indican si el servicio corre; el interruptor lo inicia o lo detiene.
 - **Servicios actualizados:** PHP 8.5.13, 8.4.28, 8.3.37 y 8.2.36 (parches de seguridad), Nginx 1.30.8 (rama estable), MariaDB 11.8.10, Composer 2.11.3 y HeidiSQL 12.23.
 - **PHP 8.1 eliminado:** ya no tiene soporte oficial. El selector queda con 8.2 a 8.5.
