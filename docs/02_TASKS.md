@@ -7,7 +7,7 @@
 ## Dónde quedó
 
 - **Última actualización:** 2026-12-05
-- **Dónde quedó:** v1.2.7 publicada, estable. App de escritorio portable para Windows 10/11 x64 (`AetherStack.bat`). La migración desde Laragon está hecha: los 16 sitios responden desde `developOrange\web`. Rama `docs/migrate-docs`: migración de `docs/` a la estructura nueva.
+- **Dónde quedó:** v1.2.8 publicada, estable. App de escritorio portable para Windows 10/11 x64 (`AetherStack.bat`). La migración desde Laragon está hecha: los 16 sitios responden desde `developOrange\web`. Rama `docs/migrate-docs`: migración de `docs/` a la estructura nueva.
 - **Próximo paso:** T-10 (probar PHP y MariaDB reales). Después T-01 (el `taskkill` mata procesos ajenos). Para publicar un release, seguir `RUNBOOK.md` § 5.
 - **Bloqueos:** ninguno. Falta desinstalar Laragon, que decide el usuario conservando `respaldo-laragon-2026-11-09`.
 

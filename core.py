@@ -19,7 +19,7 @@ import vhosts
 import phpini
 import hosts
 
-VERSION = "1.2.7"
+VERSION = "1.2.8"
 RELEASES_API = "https://api.github.com/repos/luiskaco/aetherstack/releases/latest"
 WORDPRESS_URL = "https://wordpress.org/latest.zip"
 

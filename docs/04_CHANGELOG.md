@@ -8,6 +8,8 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Sin publicar]
 
+## [1.2.8] - 2026-12-05
+
 ### Cambiado
 - **Servicios sin borde de color:** el estado lo marcan solo el punto y el interruptor: verde si corre, rojo si está detenido.
 
