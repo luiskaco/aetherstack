@@ -8,6 +8,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Sin publicar]
 
+### Cambiado
+- **Borde de los servicios activos más suave:** pasa de verde intenso a un verde apagado. El punto y el interruptor mantienen el verde pleno.
+
 ## [1.2.7] - 2026-12-05
 
 ### Corregido

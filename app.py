@@ -404,7 +404,8 @@ class AetherDribbbleApp(ctk.CTk):
 
     def _paint_service_card(self, card, dot, running):
         """Estado visual: borde y punto verdes si el servicio corre; neutro si está apagado."""
-        card.configure(border_color=GREEN_SUCCESS if running else BORDER)
+        # Borde verde muy suave (mezcla con el borde neutro): el punto y el interruptor llevan el verde pleno
+        card.configure(border_color=self._blend(BORDER, GREEN_SUCCESS, 0.30) if running else BORDER)
         dot.configure(text_color=GREEN_SUCCESS if running else TEXT_MUTED)
 
     def _make_service_switch(self, parent, name):
