@@ -26,7 +26,7 @@ import updater
 # Versiones cuyos clientes reconocen el prefijo actual de los assets y pueden actualizarse
 # con un clic al paquete actual. v1.2.5 es la primera con el prefijo "AetherStack-update-".
 # v1.2.5 y v1.2.6 aceptan los archivos, pero no la firma de la clave nueva (ver 04_CHANGELOG 1.2.7)
-SUPPORTED_ONE_CLICK_FROM = ["v1.2.5", "v1.2.7"]
+SUPPORTED_ONE_CLICK_FROM = ["v1.2.5", "v1.2.8"]
 
 CURRENT_PREFIX = "AetherStack-update-"
 OLD_CLIENT_TAGS = ["v1.2.1", "v1.2.2", "v1.2.3", "v1.2.4"]
