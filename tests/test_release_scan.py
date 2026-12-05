@@ -36,5 +36,12 @@ class ScanTests(unittest.TestCase):
         self.assertTrue(self.scan("contacto: luiskaco@example.com", user="otro"))
 
 
+class ExclusionTests(unittest.TestCase):
+    def test_copias_de_la_actualizacion_de_servicios_no_viajan_en_el_paquete(self):
+        for prefix in ("bin/.service-backup/", "bin/.staging/"):
+            self.assertIn(prefix, brz.SKIP_REL_PREFIXES)
+            self.assertTrue((prefix + "nginx/nginx.exe").startswith(brz.SKIP_REL_PREFIXES))
+
+
 if __name__ == "__main__":
     unittest.main()
