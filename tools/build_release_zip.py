@@ -40,7 +40,8 @@ EMPTY_DIRS = ["logs", "downloads", "conf/vhosts", "projects"]
 SKIP_DIR_NAMES = {"__pycache__", ".git"}
 SKIP_EXTS = {".pyc", ".tmp", ".pid", ".log", ".err", ".pdb"}
 # Estado propio de cada instalación: se regenera al primer arranque
-SKIP_REL_PREFIXES = ("bin/heidisql/Backups/", "bin/heidisql/tabs.ini")
+# .service-backup y .staging los crea la actualización de servicios: son copias locales, no se publican
+SKIP_REL_PREFIXES = ("bin/heidisql/Backups/", "bin/heidisql/tabs.ini", "bin/.service-backup/", "bin/.staging/")
 # Configs que la app reescribe con rutas absolutas del equipo en cada arranque (core.py).
 # Se empaquetan con una ruta neutra; se regeneran solas al primer inicio.
 REWRITTEN_CONFIGS = ("bin/nginx/conf/nginx.conf",)
@@ -128,6 +129,10 @@ def scrub_hostname_accounts(datadir):
             server.kill()
 
 
+# Referencias públicas al repositorio: se ignoran al buscar el usuario de Windows (el email sí se busca entero)
+PUBLIC_REPO_REFS = ("github.com/luiskaco/aetherstack", "luiskaco/aetherstack")
+
+
 def scan_for_leaks(zip_path):
     """Falla si el zip contiene datos personales o rutas que nunca deben publicarse."""
     needles = {
@@ -150,7 +155,12 @@ def scan_for_leaks(zip_path):
                 if not value:
                     continue
                 for enc in ("utf-8", "utf-16-le"):
-                    if value.encode(enc, "ignore").lower() in data.lower():
+                    haystack = data.lower()
+                    if label == "usuario de Windows":
+                        # La URL pública del repositorio puede contener el usuario (cuenta de GitHub): no es una fuga
+                        for public in PUBLIC_REPO_REFS:
+                            haystack = haystack.replace(public.encode(enc), b"")
+                    if value.encode(enc, "ignore").lower() in haystack:
                         problems.append(f"{label} dentro de {name}")
                         break
     return problems
