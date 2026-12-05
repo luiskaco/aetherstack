@@ -61,6 +61,7 @@ PROGRESS_BG = "#1E293B"
 
 GREEN_SUCCESS = "#10B981"
 RED_ERROR = "#EF4444"
+SWITCH_OFF_RED = "#9B2C2C"       # Fondo del interruptor apagado (rojo apagado)
 ACCENT_BLUE = "#2563EB"
 ACCENT_TEXT = "#60A5FA"          # Azul claro para texto sobre fondos oscuros (contraste 7:1)
 TEXT_STATUS_OFF = "#CBD5E1"     # Texto de badges apagados (contraste 12:1)
@@ -403,16 +404,15 @@ class AetherDribbbleApp(ctk.CTk):
         self._svc_ui[name] = {"btn": btn, "btn_shown": False, "box": box, "bar": bar, "label": label}
 
     def _paint_service_card(self, card, dot, running):
-        """Estado visual: borde y punto verdes si el servicio corre; neutro si está apagado."""
-        # Borde verde muy suave (mezcla con el borde neutro): el punto y el interruptor llevan el verde pleno
-        card.configure(border_color=self._blend(BORDER, GREEN_SUCCESS, 0.30) if running else BORDER)
-        dot.configure(text_color=GREEN_SUCCESS if running else TEXT_MUTED)
+        """Estado visual sin borde de color: lo indican el punto y el interruptor (verde activo, rojo detenido)."""
+        card.configure(border_color=BORDER)
+        dot.configure(text_color=GREEN_SUCCESS if running else RED_ERROR)
 
     def _make_service_switch(self, parent, name):
         """Interruptor para iniciar o detener un servicio por separado."""
         sw = ctk.CTkSwitch(parent, text="", width=36, switch_width=36, switch_height=18,
                            progress_color=GREEN_SUCCESS, button_color="#FFFFFF",
-                           button_hover_color="#E2E8F0", fg_color="#334155",
+                           button_hover_color="#E2E8F0", fg_color=SWITCH_OFF_RED,
                            command=lambda: self.toggle_service(name))
         sw.pack(side="right")
         return sw
