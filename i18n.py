@@ -127,6 +127,21 @@ TRANSLATIONS = {
         "alert_conn_copied_title": "Conexión Copiada",
         "alert_conn_copied_msg": "Datos de conexión MySQL copiados al portapapeles.",
         "alert_db_offline_msg": "Debes iniciar el stack de servicios para abrir HeidiSQL.\n\nPulsa 'INICIAR STACK' para levantar MariaDB en el puerto 3307.",
+        # Actualizaciones de servicios
+        "svc_updates_indicator": "Actualizaciones ({count})",
+        "svc_updates_title": "Actualizaciones de servicios",
+        "svc_update_btn": "Actualizar v{version}",
+        "svc_phase_downloading": "Descargando {pct}%",
+        "svc_phase_verifying": "Verificando",
+        "svc_phase_installing": "Instalando",
+        "svc_phase_starting": "Iniciando",
+        "svc_phase_done": "Listo",
+        "svc_confirm_title": "Actualizar {label}",
+        "svc_confirm_btn": "Actualizar",
+        "svc_confirm_msg": "{label} pasará de {installed} a {available}. El servicio se detendrá un momento durante la instalación.",
+        "svc_confirm_mariadb_msg": "MariaDB pasará de {installed} a {available}.\n\nPrimero se hace una copia de data/mariadb y el servicio se detendrá durante la instalación. No se pierde nada: tus bases de datos se conservan, y si algo falla todo vuelve a como estaba.",
+        "svc_error_generic": "No se pudo actualizar",
+        "settings_auto_php": "Instalar parches de PHP automáticamente",
     },
     "en": {
         # Common / Buttons
@@ -248,6 +263,21 @@ TRANSLATIONS = {
         "alert_conn_copied_title": "Connection Copied",
         "alert_conn_copied_msg": "MySQL connection details copied to clipboard.",
         "alert_db_offline_msg": "You must start the service stack to open HeidiSQL.\n\nClick 'START STACK' to run MariaDB on port 3307.",
+        # Service updates
+        "svc_updates_indicator": "Updates ({count})",
+        "svc_updates_title": "Service updates",
+        "svc_update_btn": "Update v{version}",
+        "svc_phase_downloading": "Downloading {pct}%",
+        "svc_phase_verifying": "Verifying",
+        "svc_phase_installing": "Installing",
+        "svc_phase_starting": "Starting",
+        "svc_phase_done": "Done",
+        "svc_confirm_title": "Update {label}",
+        "svc_confirm_btn": "Update",
+        "svc_confirm_msg": "{label} will go from {installed} to {available}. The service will stop for a moment during the install.",
+        "svc_confirm_mariadb_msg": "MariaDB will go from {installed} to {available}.\n\nA copy of data/mariadb is made first and the service will stop during the install. Nothing is lost: your databases are kept, and if anything fails everything goes back as it was.",
+        "svc_error_generic": "The update failed",
+        "settings_auto_php": "Install PHP patches automatically",
     }
 }
 
