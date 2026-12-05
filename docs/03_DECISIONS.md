@@ -9,6 +9,7 @@
 | 003 | Elección de CustomTkinter vs PyWebView | Aceptada |
 | 004 | Puerto MariaDB en 3307 | Aceptada |
 | 005 | Filtro Estricto de Proyectos | Aceptada |
+| 006 | Actualizaciones de servicios con lista firmada por el autor | Aceptada |
 
 
 ## ADR-001: Releases firmados con Ed25519 y verificador propio sin dependencias
@@ -70,3 +71,22 @@
 - **Contexto:** En la carpeta de desarrollo conviven bots de Python, repositorios de n8n y utilidades.
 - **Decisión:** La pestaña "Mis Proyectos" inspecciona las carpetas y solo lista aquellas que contienen `artisan` (Laravel) o archivos del núcleo de WordPress.
 - **Consecuencias:** Una vista despejada, limpia y enfocada solo en proyectos web.
+
+## ADR-006: Actualizaciones de servicios con lista firmada por el autor
+- **Fecha:** 2026-12-05
+- **Estado:** Aceptada
+
+**Contexto.** Quien descarga el release recibe PHP, Nginx y MariaDB de ese día y nunca los actualiza: el actualizador de código no toca `bin/` (ADR-002). Los parches de seguridad de PHP quedan sin aplicar.
+
+**Decisión.** Un canal aparte: el autor prueba cada versión, arma una lista de servicios con SHA256 y la firma con la clave del release (ADR-001). La publica en un release fijo `services-latest`. La app la consulta, verifica la firma y el número de serie, y ofrece actualizar con copia previa y vuelta atrás automática. MariaDB siempre pide confirmación y copia de datos. Los parches de PHP pueden ser automáticos solo si el usuario lo activa y solo dentro de la misma rama.
+
+**Alternativas.**
+- Consultar directo php.net, nginx.org y MariaDB: sin trabajo del autor, pero instala sin que nadie lo haya probado y depende de sitios ajenos. Descartada.
+- Solo avisar con un enlace: no actualiza nada. Descartada.
+- **Elegida:** lista firmada por el autor.
+
+**Consecuencias.**
+- (+) Nadie puede hacer instalar un binario que el autor no firmó. Los fallos se revierten solos.
+- (+) Las versiones ya instaladas no se rompen: los assets nuevos usan otro prefijo (`AetherStack-services-`).
+- (-) El autor debe publicar la lista cada vez que quiera ofrecer una versión nueva.
+- (-) La misma clave protege código y servicios: si se filtra, afecta a ambos.
