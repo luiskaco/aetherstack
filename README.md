@@ -6,7 +6,7 @@
 *Modern, ultra-lightweight and portable local dev environment for PHP, Laravel and WordPress.*
 
 [![PHP Versions](https://img.shields.io/badge/PHP-8.2%20%7C%208.3%20%7C%208.4%20%7C%208.5-777BB4?style=for-the-badge&logo=php&logoColor=white)](https://www.php.net/)
-[![Nginx](https://img.shields.io/badge/Nginx-1.30%20Stable-009639?style=for-the-badge&logo=nginx&logoColor=white)](https://nginx.org/)
+[![Nginx](https://img.shields.io/badge/Nginx-1.31%20Mainline-009639?style=for-the-badge&logo=nginx&logoColor=white)](https://nginx.org/)
 [![MariaDB](https://img.shields.io/badge/MariaDB-11.8%20LTS%20(Port%203307)-C0765A?style=for-the-badge&logo=mariadb&logoColor=white)](https://mariadb.org/)
 [![HeidiSQL](https://img.shields.io/badge/HeidiSQL-v12.23%20Portable-1E3A8A?style=for-the-badge&logo=mysql&logoColor=white)](https://www.heidisql.com/)
 [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
@@ -69,7 +69,7 @@ The entire stack is **100% portable and self-contained**: it does not touch the 
 
 | Service | Version / Detail | Port | Protocol |
 | :--- | :--- | :---: | :--- |
-| **Nginx** | 1.30.8 Stable optimized for Windows | `80` | HTTP / FastCGI Proxy |
+| **Nginx** | 1.31.10 Mainline optimized for Windows | `80` | HTTP / FastCGI Proxy |
 | **PHP Engine** | 8.2, 8.3, 8.4, and 8.5 (NTS x64) | `9000` | FastCGI Daemon |
 | **MariaDB** | 11.8.x LTS Portable Edition | `3307` | TCP/IP (Avoids default 3306 conflict) |
 | **HeidiSQL** | 12.23 Portable Edition (dark theme) | Desktop | Native Windows GUI |
@@ -109,7 +109,7 @@ aetherstack/
 │   ├── composer/              # Composer PHAR and runner script
 │   ├── heidisql/              # HeidiSQL Portable v12.23
 │   ├── mariadb/               # MariaDB 11.8 engine and CLI utilities
-│   ├── nginx/                 # Nginx 1.30 web server
+│   ├── nginx/                 # Nginx 1.31 web server
 │   └── php/                   # Isolated PHP versions (8.2, 8.3, 8.4, 8.5)
 ├── conf/                      # Master configuration files
 │   ├── my.ini                 # MariaDB configuration (port 3307)
@@ -275,7 +275,7 @@ Todo el stack es **100% portable y autocontenido**: no escribe en el Registro de
 
 | Servicio | Versión / Detalle | Puerto | Protocolo |
 | :--- | :--- | :---: | :--- |
-| **Nginx** | 1.30.8 Stable optimizado para Windows | `80` | HTTP / FastCGI Proxy |
+| **Nginx** | 1.31.10 Mainline optimizado para Windows | `80` | HTTP / FastCGI Proxy |
 | **PHP Engine** | 8.2, 8.3, 8.4 y 8.5 (NTS x64) | `9000` | FastCGI Daemon |
 | **MariaDB** | 11.8.x LTS Portable Edition | `3307` | TCP/IP (Evita colisión con 3306) |
 | **HeidiSQL** | 12.23 Portable Edition (modo oscuro) | Desktop | GUI nativa de Windows |
@@ -315,7 +315,7 @@ aetherstack/
 │   ├── composer/              # Composer PHAR y script de ejecución
 │   ├── heidisql/              # HeidiSQL Portable v12.23
 │   ├── mariadb/               # Motor y herramientas CLI de MariaDB 11.8
-│   ├── nginx/                 # Servidor web Nginx 1.30
+│   ├── nginx/                 # Servidor web Nginx 1.31
 │   └── php/                   # Versiones de PHP aisladas (8.2, 8.3, 8.4, 8.5)
 ├── conf/                      # Archivos de configuración maestros
 │   ├── my.ini                 # Configuración de MariaDB (puerto 3307)

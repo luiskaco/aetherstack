@@ -19,7 +19,7 @@ AetherStack sigue una arquitectura desacoplada y orientada a procesos portables 
         │                   │                    │
         ▼                   ▼                    ▼
 ┌──────────────┐    ┌──────────────┐     ┌──────────────┐
-│  Nginx 1.30  │    │  PHP FastCGI │     │ MariaDB 11.8 │
+│  Nginx 1.31  │    │  PHP FastCGI │     │ MariaDB 11.8 │
 │  [Port: 80]  │    │ (8.4 / 8.5)  │     │ [Port: 3307] │
 └───────┬──────┘    └───────┬──────┘     └───────┬──────┘
         │                   │                    │
@@ -46,7 +46,7 @@ AetherStack sigue una arquitectura desacoplada y orientada a procesos portables 
 
 | Componente | Versión | Tipo / Compilación | Ruta Relativa |
 |---|---|---|---|
-| **Nginx** | 1.30.8 | Windows x86/x64 | `bin/nginx/nginx.exe` |
+| **Nginx** | 1.31.10 (mainline) | Windows x86/x64 | `bin/nginx/nginx.exe` |
 | **PHP 8.4** | 8.4.28 | NTS Visual C++ 2022 x64 | `bin/php/php-8.4/php.exe` |
 | **PHP 8.5** | 8.5.13 | NTS Visual C++ 2022 x64 | `bin/php/php-8.5/php.exe` |
 | **MariaDB** | 11.8.10 | Win64 AMD64 | `bin/mariadb/mariadbd.exe` |
