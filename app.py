@@ -514,13 +514,21 @@ class AetherDribbbleApp(ctk.CTk):
                 ui["btn_shown"] = False
 
     def show_service_updates(self):
-        """Lista breve de las novedades pendientes."""
+        """Lista breve de las novedades pendientes, con el botón para instalarlas."""
         if not self._svc_updates:
             return
         lines = [f"•  {u.get('label', u['id'])}:  {u.get('installed', '?')}  →  {u.get('available', '?')}"
                  for u in self._svc_updates.values()]
-        self.show_dark_alert(t("svc_updates_title"), "\n".join(lines), "info",
-                             height=210 + 16 * max(0, len(lines) - 4))
+        self.show_dark_confirm(t("svc_updates_title"), "\n".join(lines),
+                               confirm_text=t("svc_update_all"), danger=False,
+                               on_confirm=self.update_all_services,
+                               height=200 + 16 * max(0, len(lines) - 4))
+
+    def update_all_services(self):
+        """Instala las novedades de las filas visibles; MariaDB va al final porque pide su propia confirmación."""
+        for name in ("nginx", "php", "mariadb"):
+            if self._svc_updates.get(self._svc_update_id(name)):
+                self.on_service_update_click(name)
 
     def on_service_update_click(self, name):
         upd = self._svc_updates.get(self._svc_update_id(name))
