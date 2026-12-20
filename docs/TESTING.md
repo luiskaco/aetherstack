@@ -37,6 +37,7 @@ python -m unittest discover -s tests -v
 | **Ajuste de php.ini** (`phpini.py`) | `tests/test_phpini.py`: reemplaza valores existentes, no toca otros ajustes, añade los que faltan en un solo bloque marcado, idempotente, respeta líneas comentadas | ✅ 6 pruebas |
 | **Rendimiento real (16 sitios)** | Portadas de los sitios más lentos antes/después de ajustar OPcache y el pool de PHP | ✅ de 30-120 s a 2-5 s |
 | **Archivo hosts** (`hosts.py`) | `tests/test_hosts.py` (15 pruebas): solo dominios válidos (rechaza espacios, `;`, saltos de línea, IPs inyectadas), conserva byte a byte lo ajeno al bloque y el estilo de saltos de línea, idempotente, reemplaza el bloque sin apilar, copia de seguridad que no se sobrescribe, script elevado y su codificación, la prueba de escritura abre el archivo | ✅ |
+| **UX del dashboard** (`app.py`) | `tests/test_ux.py` (12 pruebas): recorte de texto por caracteres y píxeles, estado real de servicios ES/EN, paridad de textos bilingües, tokens neutros apagados y pruebas de layout real con CustomTkinter (botones sin encogerse, orden y separación de eliminar, tooltips bilingües con posición HiDPI, sin duplicación de ruta/carpeta y expansión vertical de la lista) | ✅ |
 | **hosts real** | Bloque escrito con elevación en el archivo real: 16 dominios, líneas originales intactas, copia idéntica al original, segunda sincronización `unchanged`; los 16 dominios resuelven a 127.0.0.1 ignorando las líneas de Laragon | ✅ |
 
 ---
