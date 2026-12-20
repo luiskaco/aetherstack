@@ -6,9 +6,9 @@
 
 ## Dónde quedó
 
-- **Última actualización:** 2026-12-19
-- **Dónde quedó:** Rama `style/ux-dashboard`: mejoras de UX del dashboard aplicadas en `app.py` con pruebas en `tests/test_ux.py` (sin push). Base v1.2.8 estable.
-- **Próximo paso:** Revisar y mergear `style/ux-dashboard`; después T-10 (probar PHP y MariaDB reales) y T-01 (el `taskkill` mata procesos ajenos). Para publicar un release, seguir `RUNBOOK.md` § 5.
+- **Última actualización:** 2026-12-20
+- **Dónde quedó:** mejoras de UX del dashboard fusionadas en `main`, sin publicar en un release. Base v1.2.8 estable.
+- **Próximo paso:** T-10 (probar PHP y MariaDB reales) y T-01 (el `taskkill` mata procesos ajenos). Para publicar un release, seguir `RUNBOOK.md` § 5.
 - **Bloqueos:** ninguno. Falta desinstalar Laragon, que decide el usuario conservando `respaldo-laragon-2026-11-09`.
 
 ## Abiertas
