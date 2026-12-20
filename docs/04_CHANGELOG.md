@@ -8,6 +8,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Sin publicar]
 
+### Cambiado
+- **UX del dashboard (`app.py`):** botones de acción de proyectos con tamaño fijo y recorte de nombre/URL con elipsis (`…`); botón eliminar al final y separado visualmente; cabecera "Servicios" con estado real (detenidos / parcial / activos); interruptores y puntos detenidos en tono neutro; tooltips bilingües (ES/EN) en botones de solo icono; lista de proyectos con mayor alto disponible y sin repetición de ruta ni "abrir carpeta" (centralizado en el panel derecho).
+
 ## [1.2.8] - 2026-12-05
 
 ### Cambiado

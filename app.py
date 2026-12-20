@@ -24,7 +24,8 @@ except ImportError:
         "Open a terminal in the AetherStack folder and run:\n\n"
         "python -m pip install -r requirements.txt")
     sys.exit(1)
-from tkinter import filedialog
+import tkinter as tk
+from tkinter import filedialog, font as tkfont
 import core
 import updater
 import vhosts
@@ -61,18 +62,251 @@ PROGRESS_BG = "#1E293B"
 
 GREEN_SUCCESS = "#10B981"
 RED_ERROR = "#EF4444"
-SWITCH_OFF_RED = "#9B2C2C"       # Fondo del interruptor apagado (rojo apagado)
+AMBER_WARN = "#F59E0B"
+SWITCH_OFF_NEUTRAL = "#475569"   # Riel neutro del interruptor apagado
+DOT_OFF_NEUTRAL = "#64748B"      # Punto de estado neutro cuando está detenido
 ACCENT_BLUE = "#2563EB"
 ACCENT_TEXT = "#60A5FA"          # Azul claro para texto sobre fondos oscuros (contraste 7:1)
 TEXT_STATUS_OFF = "#CBD5E1"     # Texto de badges apagados (contraste 12:1)
+TOOLTIP_BG = "#0F172A"
+TOOLTIP_BORDER = "#334155"
+
+# Textos bilingües de UX del dashboard (ES/EN, en línea con i18n)
+_UX_TEXTS = {
+    "es": {
+        "dashboard_title": "Panel Principal",
+        "services_title": "Servicios",
+        "services_state_stopped": "Detenidos",
+        "services_state_partial": "{running}/{total} activos",
+        "services_state_running": "{running}/{total} activos",
+        "status_partial": "PARCIAL",
+        "tip_rail_logo": "AetherStack — Panel principal",
+        "tip_rail_dash": "Panel principal",
+        "tip_rail_proj": "Abrir carpeta de proyectos",
+        "tip_rail_cfg": "Configuración general",
+        "tip_lang_switch": "Cambiar idioma a inglés",
+        "tip_proj_web": "Abrir sitio en el navegador ({url})",
+        "tip_proj_dir": "Abrir carpeta del proyecto",
+        "tip_proj_db": "Abrir base de datos ({db})",
+        "tip_proj_del": "Eliminar proyecto",
+        "tip_service_switch": "Iniciar o detener {service}",
+    },
+    "en": {
+        "dashboard_title": "Dashboard",
+        "services_title": "Services",
+        "services_state_stopped": "Stopped",
+        "services_state_partial": "{running}/{total} active",
+        "services_state_running": "{running}/{total} active",
+        "status_partial": "PARTIAL",
+        "tip_rail_logo": "AetherStack — Dashboard",
+        "tip_rail_dash": "Dashboard",
+        "tip_rail_proj": "Open projects folder",
+        "tip_rail_cfg": "General settings",
+        "tip_lang_switch": "Switch language to Spanish",
+        "tip_proj_web": "Open site in browser ({url})",
+        "tip_proj_dir": "Open project folder",
+        "tip_proj_db": "Open database ({db})",
+        "tip_proj_del": "Delete project",
+        "tip_service_switch": "Start or stop {service}",
+    },
+}
+
+
+def _ut(key, lang=None, **kwargs):
+    """Devuelve texto localizado de UX en el idioma activo (o indicado)."""
+    code = lang or i18n.get_lang()
+    text = _UX_TEXTS.get(code, _UX_TEXTS["es"]).get(key)
+    if text is None:
+        text = _UX_TEXTS["es"].get(key, key)
+    return text.format(**kwargs) if kwargs else text
+
+
+def elide_text(text, max_chars):
+    """Recorta texto largo con elipsis ('…') sin superar max_chars."""
+    text = str(text or "")
+    if max_chars <= 0:
+        return ""
+    if len(text) <= max_chars:
+        return text
+    if max_chars == 1:
+        return "…"
+    return text[: max_chars - 1].rstrip() + "…"
+
+
+def elide_text_px(text, measure_fn, max_px):
+    """Recorta texto para que quepa en max_px píxeles usando measure_fn(str) -> int."""
+    text = str(text or "")
+    if not text or max_px <= 0:
+        return ""
+    if measure_fn(text) <= max_px:
+        return text
+    ellipsis = "…"
+    if measure_fn(ellipsis) > max_px:
+        return ""
+    lo, hi = 0, len(text)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if measure_fn(text[:mid].rstrip() + ellipsis) <= max_px:
+            lo = mid
+        else:
+            hi = mid - 1
+    return (text[:lo].rstrip() + ellipsis) if lo > 0 else ellipsis
+
+
+def services_status_summary(status, lang=None):
+    """Devuelve (texto_estado, clave_estado) para la cabecera de Servicios."""
+    running = sum(1 for k in ("nginx", "php", "mariadb") if status.get(k, {}).get("running"))
+    total = 3
+    if running == 0:
+        return _ut("services_state_stopped", lang=lang), "stopped"
+    if running == total:
+        return _ut("services_state_running", lang=lang, running=running, total=total), "running"
+    return _ut("services_state_partial", lang=lang, running=running, total=total), "partial"
+
+
+class _Tooltip:
+    """Tooltip ligero en modo oscuro para widgets CustomTkinter/Tk sin dependencias externas."""
+
+    def __init__(self, widget, text_or_fn, side="bottom", delay_ms=350):
+        self.widget = widget
+        self._text_or_fn = text_or_fn
+        self.side = side
+        self.delay_ms = delay_ms
+        self._after_id = None
+        self._win = None
+        widget._tooltip = self
+        widget.bind("<Enter>", self._on_enter, add="+")
+        widget.bind("<Leave>", self._on_leave, add="+")
+        widget.bind("<ButtonPress>", self._on_hide, add="+")
+        widget.bind("<Destroy>", self._on_hide, add="+")
+
+    def get_text(self):
+        val = self._text_or_fn() if callable(self._text_or_fn) else self._text_or_fn
+        return str(val or "").strip()
+
+    def _on_enter(self, _event=None):
+        self._cancel()
+        if not self.get_text():
+            return
+        try:
+            self._after_id = self.widget.after(self.delay_ms, self._show)
+        except Exception:
+            self._after_id = None
+
+    def _on_leave(self, event=None):
+        # Evitar parpadeo al pasar entre subwidgets internos de un CTkButton
+        if event is not None:
+            try:
+                wx = self.widget.winfo_rootx()
+                wy = self.widget.winfo_rooty()
+                ww = self.widget.winfo_width()
+                wh = self.widget.winfo_height()
+                if wx <= event.x_root < wx + ww and wy <= event.y_root < wy + wh:
+                    return
+            except Exception:
+                pass
+        self._on_hide()
+
+    def _on_hide(self, _event=None):
+        self._cancel()
+        self.hide()
+
+    def _cancel(self):
+        if self._after_id is not None:
+            try:
+                self.widget.after_cancel(self._after_id)
+            except Exception:
+                pass
+            self._after_id = None
+
+    def _show(self):
+        self._after_id = None
+        text = self.get_text()
+        if not text:
+            return
+        try:
+            if not self.widget.winfo_exists() or not self.widget.winfo_viewable():
+                return
+        except Exception:
+            return
+        self.hide()
+        try:
+            try:
+                top = self.widget.winfo_toplevel()
+                scale = top._get_window_scaling() if hasattr(top, "_get_window_scaling") else self.widget._get_widget_scaling()
+            except Exception:
+                scale = 1.0
+
+            win = tk.Toplevel(self.widget)
+            win.wm_overrideredirect(True)
+            win.wm_attributes("-topmost", True)
+            border_px = max(1, round(scale))
+            frame = tk.Frame(win, bg=TOOLTIP_BORDER, bd=0, padx=border_px, pady=border_px)
+            frame.pack()
+            lbl = tk.Label(frame, text=text, bg=TOOLTIP_BG, fg=TEXT_DARK,
+                           font=("Segoe UI", -max(11, round(11 * scale))),
+                           padx=round(8 * scale), pady=round(4 * scale), justify="left")
+            lbl.pack()
+            win.update_idletasks()
+
+            wx = self.widget.winfo_rootx()
+            wy = self.widget.winfo_rooty()
+            ww = self.widget.winfo_width()
+            wh = self.widget.winfo_height()
+            tw = win.winfo_reqwidth()
+            th = win.winfo_reqheight()
+
+            gap = round(6 * scale)
+            margin = round(8 * scale)
+
+            if self.side == "right":
+                x = wx + ww + gap
+                y = wy + (wh - th) // 2
+            elif self.side == "left":
+                x = wx - tw - gap
+                y = wy + (wh - th) // 2
+            elif self.side == "top":
+                x = wx + (ww - tw) // 2
+                y = wy - th - gap
+                if y < self.widget.winfo_toplevel().winfo_rooty() + margin:
+                    y = wy + wh + gap
+            else:
+                x = wx + (ww - tw) // 2
+                y = wy + wh + gap
+                if y + th > self.widget.winfo_toplevel().winfo_rooty() + self.widget.winfo_toplevel().winfo_height() - margin:
+                    y = wy - th - gap
+
+            # Se limita a la ventana de la app: así funciona en cualquier monitor
+            app = self.widget.winfo_toplevel()
+            left, ventana_top = app.winfo_rootx(), app.winfo_rooty()
+            x = max(left + margin, min(x, left + app.winfo_width() - tw - margin))
+            y = max(ventana_top + margin, min(y, ventana_top + app.winfo_height() - th - margin))
+            win.wm_geometry(f"+{x}+{y}")
+            win.lift()
+            self._win = win
+        except Exception:
+            self.hide()
+
+    def hide(self):
+        if self._win is not None:
+            try:
+                self._win.destroy()
+            except Exception:
+                pass
+            self._win = None
+
+
+def attach_tooltip(widget, text_or_fn, side="bottom"):
+    """Asocia un tooltip a un widget y devuelve la instancia."""
+    return _Tooltip(widget, text_or_fn, side=side)
 
 class AetherDribbbleApp(ctk.CTk):
     def __init__(self):
         super().__init__()
 
         self.title(f"AetherStack v{core.VERSION} - Local Dev Suite")
-        self.geometry("1020x660")
-        self.minsize(980, 620)
+        self.geometry("1040x700")
+        self.minsize(980, 600)
         self.configure(fg_color=BG_MAIN)
 
         self.icon_path = os.path.join(os.path.dirname(__file__), "icon.ico")
@@ -250,72 +484,57 @@ class AetherDribbbleApp(ctk.CTk):
         self.left_rail.pack_propagate(False)
 
         # Logo superior en el rail
-        logo_btn = ctk.CTkButton(self.left_rail, text="⚡", width=44, height=44, corner_radius=14,
-                                 fg_color=ACCENT_BLUE, text_color="#FFFFFF",
-                                 font=ctk.CTkFont(size=20, weight="bold"),
-                                 hover_color="#3B82F6", command=lambda: self.switch_view("dashboard"))
-        logo_btn.pack(pady=(16, 20))
+        self.btn_rail_logo = ctk.CTkButton(self.left_rail, text="⚡", width=44, height=44, corner_radius=14,
+                                           fg_color=ACCENT_BLUE, text_color="#FFFFFF",
+                                           font=ctk.CTkFont(size=20, weight="bold"),
+                                           hover_color="#3B82F6", command=lambda: self.switch_view("dashboard"))
+        self.btn_rail_logo.pack(pady=(16, 20))
+        attach_tooltip(self.btn_rail_logo, lambda: _ut("tip_rail_logo"), side="right")
 
         # Iconos de navegación
         self.btn_rail_dash = ctk.CTkButton(self.left_rail, text="📊", width=44, height=44, corner_radius=12,
-                                          fg_color=RAIL_ACTIVE, text_color="#FFFFFF", font=ctk.CTkFont(size=18),
-                                          hover_color=RAIL_ACTIVE, command=lambda: self.switch_view("dashboard"))
+                                           fg_color=RAIL_ACTIVE, text_color="#FFFFFF", font=ctk.CTkFont(size=18),
+                                           hover_color=RAIL_ACTIVE, command=lambda: self.switch_view("dashboard"))
         self.btn_rail_dash.pack(pady=4)
+        attach_tooltip(self.btn_rail_dash, lambda: _ut("tip_rail_dash"), side="right")
 
         self.btn_rail_proj = ctk.CTkButton(self.left_rail, text="📁", width=44, height=44, corner_radius=12,
-                                          fg_color="transparent", text_color=RAIL_ICON_MUTED, font=ctk.CTkFont(size=18),
-                                          hover_color="#334155", command=self.open_projects_dir)
+                                           fg_color="transparent", text_color=RAIL_ICON_MUTED, font=ctk.CTkFont(size=18),
+                                           hover_color="#334155", command=self.open_projects_dir)
         self.btn_rail_proj.pack(pady=4)
+        attach_tooltip(self.btn_rail_proj, lambda: _ut("tip_rail_proj"), side="right")
 
         # Configuración abajo en el rail
-        btn_rail_cfg = ctk.CTkButton(self.left_rail, text="⚙", width=44, height=44, corner_radius=12,
-                                     fg_color="transparent", text_color=RAIL_ICON_MUTED, font=ctk.CTkFont(size=18),
-                                     hover_color="#334155", command=self.open_settings_modal)
-        btn_rail_cfg.pack(side="bottom", pady=16)
+        self.btn_rail_cfg = ctk.CTkButton(self.left_rail, text="⚙", width=44, height=44, corner_radius=12,
+                                          fg_color="transparent", text_color=RAIL_ICON_MUTED, font=ctk.CTkFont(size=18),
+                                          hover_color="#334155", command=self.open_settings_modal)
+        self.btn_rail_cfg.pack(side="bottom", pady=16)
+        attach_tooltip(self.btn_rail_cfg, lambda: _ut("tip_rail_cfg"), side="right")
 
         # ----------------- 2. RIGHT PANEL (Packeado primero a la derecha para no ser recortado) -----------------
         self.right_panel = ctk.CTkFrame(self.root_frame, width=265, fg_color=BG_SIDEBAR, corner_radius=18,
                                         border_width=1, border_color=BORDER)
-        self.right_panel.pack(side="right", fill="y", padx=(0, 16), pady=16)
+        self.right_panel.pack(side="right", fill="y", padx=(0, 16), pady=12)
         self.right_panel.pack_propagate(False)
 
         self.build_right_sidebar()
 
         # ----------------- 3. MAIN CENTER CONTENT -----------------
         self.center_content = ctk.CTkFrame(self.root_frame, fg_color=BG_MAIN, corner_radius=0)
-        self.center_content.pack(side="left", fill="both", expand=True, padx=(16, 16), pady=16)
+        self.center_content.pack(side="left", fill="both", expand=True, padx=(16, 16), pady=12)
 
-        # Top Bar
-        top_bar = ctk.CTkFrame(self.center_content, fg_color="transparent", height=44)
-        top_bar.pack(fill="x", pady=(0, 16))
+        # Top Bar (compacta; la ruta de proyectos y sus acciones viven en el panel derecho)
+        top_bar = ctk.CTkFrame(self.center_content, fg_color="transparent", height=38)
+        top_bar.pack(fill="x", pady=(0, 10))
 
-        path_box = ctk.CTkFrame(top_bar, fg_color=SEARCH_BG, corner_radius=12, height=40,
-                                border_width=1, border_color=BORDER)
-        path_box.pack(side="left", fill="x", expand=True)
-
-        f_icon = ctk.CTkLabel(path_box, text="📁", font=ctk.CTkFont(size=14))
-        f_icon.pack(side="left", padx=(14, 8))
-
-        self.lbl_prefix = ctk.CTkLabel(path_box, text=t("projects_path_label"),
-                                       font=ctk.CTkFont(size=11, weight="bold"), text_color=TEXT_MUTED)
-        self.lbl_prefix.pack(side="left", padx=(0, 6))
-
-        proj_path = core.get_projects_root()
-        self.lbl_path_display = ctk.CTkLabel(path_box, text=proj_path,
-                                             font=ctk.CTkFont(size=11, family="Consolas", weight="bold"),
-                                             text_color=TEXT_DARK)
-        self.lbl_path_display.pack(side="left", fill="x", expand=True, padx=4, anchor="w")
-
-        self.btn_open_folder = ctk.CTkButton(path_box, text=t("open_folder"), font=ctk.CTkFont(size=11, weight="bold"),
-                                             fg_color=BTN_SEC_BG, hover_color=BTN_SEC_HOVER, text_color=BTN_SEC_TEXT,
-                                             width=95, height=26, corner_radius=8,
-                                             command=self.open_projects_dir)
-        self.btn_open_folder.pack(side="right", padx=(4, 8), pady=7)
+        self.lbl_dash_title = ctk.CTkLabel(top_bar, text=_ut("dashboard_title"),
+                                           font=ctk.CTkFont(size=18, weight="bold"), text_color=TEXT_DARK)
+        self.lbl_dash_title.pack(side="left", anchor="w")
 
         # Botón Maestro Iniciar/Detener
         self.btn_master = ctk.CTkButton(top_bar, text=t("btn_start_stack"), font=ctk.CTkFont(size=12, weight="bold"),
                                         fg_color=GREEN_SUCCESS, hover_color="#059669", text_color="#FFFFFF",
-                                        height=40, corner_radius=12, command=self.toggle_services)
+                                        height=36, corner_radius=12, command=self.toggle_services)
         self.btn_master.pack(side="right", padx=(10, 0))
 
         # Botón Toggle Idioma EN/ES (Barra Superior)
@@ -323,9 +542,10 @@ class AetherDribbbleApp(ctk.CTk):
         btn_lang_txt = "🌐 EN" if cur_lang == "es" else "🌐 ES"
         self.btn_lang = ctk.CTkButton(top_bar, text=btn_lang_txt, font=ctk.CTkFont(size=11, weight="bold"),
                                       fg_color=BTN_SEC_BG, hover_color=BTN_SEC_HOVER, text_color=TEXT_DARK,
-                                      border_width=1, border_color=BORDER, width=64, height=40, corner_radius=12,
+                                      border_width=1, border_color=BORDER, width=64, height=36, corner_radius=12,
                                       command=self.toggle_language)
         self.btn_lang.pack(side="right", padx=(10, 0))
+        attach_tooltip(self.btn_lang, lambda: _ut("tip_lang_switch"), side="bottom")
 
         self.view_container = ctk.CTkFrame(self.center_content, fg_color="transparent")
         self.view_container.pack(fill="both", expand=True)
@@ -336,10 +556,13 @@ class AetherDribbbleApp(ctk.CTk):
 
     def build_dashboard_cards(self):
         svc_head = ctk.CTkFrame(self.view_container, fg_color="transparent")
-        svc_head.pack(fill="x", pady=(0, 8))
-        self.lbl_storage = ctk.CTkLabel(svc_head, text=t("running_services_title"),
+        svc_head.pack(fill="x", pady=(0, 6))
+        self.lbl_storage = ctk.CTkLabel(svc_head, text=_ut("services_title"),
                                         font=ctk.CTkFont(size=14, weight="bold"), text_color=TEXT_DARK)
         self.lbl_storage.pack(side="left")
+        self.lbl_svc_state = ctk.CTkLabel(svc_head, text=f"· {_ut('services_state_stopped')}",
+                                          font=ctk.CTkFont(size=11, weight="bold"), text_color=TEXT_MUTED)
+        self.lbl_svc_state.pack(side="left", padx=(8, 0))
         # Indicador discreto: solo se muestra cuando hay actualizaciones de servicios
         self.btn_svc_updates = ctk.CTkButton(svc_head, text="", height=20, width=10, corner_radius=8,
                                              fg_color="transparent", hover_color=BTN_SEC_BG,
@@ -348,7 +571,7 @@ class AetherDribbbleApp(ctk.CTk):
         self._svc_indicator_shown = False
 
         self.cards_row = ctk.CTkFrame(self.view_container, fg_color="transparent")
-        self.cards_row.pack(fill="x", pady=(0, 14))
+        self.cards_row.pack(fill="x", pady=(0, 10))
 
         # Tres filas finas e iguales: icono, punto de estado, nombre, detalle y, a la derecha, el interruptor
         self.card_nginx, self.dot_nginx, self.title_nginx, self.port_nginx_lbl, row = self._service_card(
@@ -372,15 +595,15 @@ class AetherDribbbleApp(ctk.CTk):
 
     def _service_card(self, icon, name, title, subtitle):
         """Fila de servicio: icono, punto de estado, nombre, detalle e interruptor."""
-        card = ctk.CTkFrame(self.cards_row, fg_color=BG_CARD, corner_radius=14,
+        card = ctk.CTkFrame(self.cards_row, fg_color=BG_CARD, corner_radius=12,
                             border_width=1, border_color=BORDER)
-        card.pack(fill="x", pady=3)
+        card.pack(fill="x", pady=2)
         row = ctk.CTkFrame(card, fg_color="transparent")
-        row.pack(fill="x", padx=14, pady=8)
-        ctk.CTkLabel(row, text=icon, font=ctk.CTkFont(size=18), width=26).pack(side="left", padx=(0, 10))
-        setattr(self, {"nginx": "sw_nginx", "php": "sw_php", "mariadb": "sw_db"}[name],
-                self._make_service_switch(row, name))
-        dot = ctk.CTkLabel(row, text="●", font=ctk.CTkFont(size=10), text_color=TEXT_MUTED, width=12)
+        row.pack(fill="x", padx=12, pady=6)
+        ctk.CTkLabel(row, text=icon, font=ctk.CTkFont(size=17), width=26).pack(side="left", padx=(0, 8))
+        sw = self._make_service_switch(row, name, title)
+        setattr(self, {"nginx": "sw_nginx", "php": "sw_php", "mariadb": "sw_db"}[name], sw)
+        dot = ctk.CTkLabel(row, text="●", font=ctk.CTkFont(size=10), text_color=DOT_OFF_NEUTRAL, width=12)
         dot.pack(side="left", padx=(0, 6))
         title_lbl = ctk.CTkLabel(row, text=title, font=ctk.CTkFont(size=12, weight="bold"), text_color=TEXT_DARK)
         title_lbl.pack(side="left")
@@ -404,17 +627,19 @@ class AetherDribbbleApp(ctk.CTk):
         self._svc_ui[name] = {"btn": btn, "btn_shown": False, "box": box, "bar": bar, "label": label}
 
     def _paint_service_card(self, card, dot, running):
-        """Estado visual sin borde de color: lo indican el punto y el interruptor (verde activo, rojo detenido)."""
+        """Estado visual sin borde de color: verde activo, neutro cuando está detenido."""
         card.configure(border_color=BORDER)
-        dot.configure(text_color=GREEN_SUCCESS if running else RED_ERROR)
+        dot.configure(text_color=GREEN_SUCCESS if running else DOT_OFF_NEUTRAL)
 
-    def _make_service_switch(self, parent, name):
+    def _make_service_switch(self, parent, name, service_label=""):
         """Interruptor para iniciar o detener un servicio por separado."""
         sw = ctk.CTkSwitch(parent, text="", width=36, switch_width=36, switch_height=18,
                            progress_color=GREEN_SUCCESS, button_color="#FFFFFF",
-                           button_hover_color="#E2E8F0", fg_color=SWITCH_OFF_RED,
+                           button_hover_color="#E2E8F0", fg_color=SWITCH_OFF_NEUTRAL,
                            command=lambda: self.toggle_service(name))
         sw.pack(side="right")
+        if service_label:
+            attach_tooltip(sw, lambda s=service_label: _ut("tip_service_switch", service=s), side="left")
         return sw
 
     def _service_switch(self, name):
@@ -689,52 +914,46 @@ class AetherDribbbleApp(ctk.CTk):
     def build_quick_actions(self):
         self.lbl_quick = ctk.CTkLabel(self.view_container, text=t("quick_actions_title"),
                                       font=ctk.CTkFont(size=14, weight="bold"), text_color=TEXT_DARK)
-        self.lbl_quick.pack(anchor="w", pady=(4, 8))
+        self.lbl_quick.pack(anchor="w", pady=(0, 6))
 
         q_row = ctk.CTkFrame(self.view_container, fg_color="transparent")
-        q_row.pack(fill="x", pady=(0, 14))
+        q_row.pack(fill="x", pady=(0, 10))
 
-        box_lar, self.lbl_act_lar = self.create_round_action_btn(q_row, "⚡", t("action_laravel"), "#271E22", "#EF4444",
-                                                                 lambda: self.prompt_project("laravel"))
-        box_lar.pack(side="left", padx=(0, 10))
+        self.btn_act_lar = self.create_compact_action_btn(
+            q_row, "⚡", t("action_laravel"), "#271E22", "#FCA5A5",
+            lambda: self.prompt_project("laravel"))
+        self.btn_act_lar.pack(side="left", padx=(0, 8))
 
-        box_wp, self.lbl_act_wp = self.create_round_action_btn(q_row, "🚀", t("action_wordpress"), "#162838", "#38BDF8",
-                                                              lambda: self.prompt_project("wordpress"))
-        box_wp.pack(side="left", padx=10)
+        self.btn_act_wp = self.create_compact_action_btn(
+            q_row, "🚀", t("action_wordpress"), "#162838", "#7DD3FC",
+            lambda: self.prompt_project("wordpress"))
+        self.btn_act_wp.pack(side="left", padx=(0, 8))
 
-        box_local, self.lbl_act_local = self.create_round_action_btn(q_row, "🌐", t("action_localhost"), "#1E2238", "#818CF8",
-                                                                    self.open_localhost)
-        box_local.pack(side="left", padx=10)
+        self.btn_act_local = self.create_compact_action_btn(
+            q_row, "🌐", t("action_localhost"), "#1E2238", "#A5B4FC",
+            self.open_localhost)
+        self.btn_act_local.pack(side="left", padx=(0, 8))
 
-        box_folder, self.lbl_act_folder = self.create_round_action_btn(q_row, "📁", t("action_folder"), "#2E2619", "#FBBF24",
-                                                                      self.open_projects_dir)
-        box_folder.pack(side="left", padx=10)
+        self.btn_act_terminal = self.create_compact_action_btn(
+            q_row, "💻", t("action_terminal"), "#162B24", "#6EE7B7",
+            self.open_terminal)
+        self.btn_act_terminal.pack(side="left", padx=(0, 8))
 
-        box_cli, self.lbl_act_terminal = self.create_round_action_btn(q_row, "💻", t("action_terminal"), "#162B24", "#34D399",
-                                                                    self.open_terminal)
-        box_cli.pack(side="left", padx=10)
+        self.btn_act_db = self.create_compact_action_btn(
+            q_row, "🗄", t("action_database"), "#261C3B", "#D8B4FE",
+            lambda: self.open_db_manager())
+        self.btn_act_db.pack(side="left")
 
-        box_db, self.lbl_act_db = self.create_round_action_btn(q_row, "🗄", t("action_database"), "#261C3B", "#C084FC",
-                                                               lambda: self.open_db_manager())
-        box_db.pack(side="left", padx=10)
-
-    def create_round_action_btn(self, parent, icon, text, bg_color, fg_color, command):
-        box = ctk.CTkFrame(parent, fg_color="transparent")
-        
-        btn = ctk.CTkButton(box, text=icon, width=48, height=48, corner_radius=16,
+    def create_compact_action_btn(self, parent, icon, text, bg_color, fg_color, command):
+        btn = ctk.CTkButton(parent, text=f"{icon}  {text}", height=34, width=10, corner_radius=10,
                             fg_color=bg_color, hover_color="#334155",
-                            text_color=fg_color, font=ctk.CTkFont(size=18), command=command,
-                            border_width=1, border_color=BORDER)
-        btn.pack()
-
-        lbl = ctk.CTkLabel(box, text=text, font=ctk.CTkFont(size=11, weight="bold"), text_color=TEXT_MUTED)
-        lbl.pack(pady=(4, 0))
-
-        return box, lbl
+                            text_color=fg_color, font=ctk.CTkFont(size=11, weight="bold"),
+                            border_width=1, border_color=BORDER, command=command)
+        return btn
 
     def build_projects_table(self):
         t_head = ctk.CTkFrame(self.view_container, fg_color="transparent")
-        t_head.pack(fill="x", pady=(4, 6))
+        t_head.pack(fill="x", pady=(0, 6))
 
         self.lbl_files = ctk.CTkLabel(t_head, text=t("projects_table_title"),
                                       font=ctk.CTkFont(size=14, weight="bold"), text_color=TEXT_DARK)
@@ -745,11 +964,23 @@ class AetherDribbbleApp(ctk.CTk):
                                         hover_color="#1E293B", width=90, height=24, command=self.load_projects_list)
         self.btn_reload.pack(side="right")
 
-        self.scroll_table = ctk.CTkScrollableFrame(self.view_container, fg_color=BG_CARD, corner_radius=16,
-                                                  border_width=1, border_color=BORDER, height=220)
+        self.scroll_table = ctk.CTkScrollableFrame(self.view_container, fg_color=BG_CARD, corner_radius=12,
+                                                  border_width=1, border_color=BORDER, height=120)
         self.scroll_table.pack(fill="both", expand=True)
 
         self.load_projects_list()
+
+    @staticmethod
+    def _measure_label_text(lbl, fallback_font):
+        """Mide texto en píxeles físicos reales del label (respeta zoom/DPI)."""
+        try:
+            inner = getattr(lbl, "_label", None)
+            if inner is not None:
+                f = tkfont.Font(font=inner.cget("font"))
+                return f.measure
+        except Exception:
+            pass
+        return fallback_font.measure
 
     def load_projects_list(self):
         core.write_default_index()
@@ -765,54 +996,92 @@ class AetherDribbbleApp(ctk.CTk):
             empty.pack(pady=40)
             return
 
-        for p in projects:
-            row = ctk.CTkFrame(self.scroll_table, fg_color=BG_ROW, corner_radius=12, height=44)
-            row.pack(fill="x", padx=6, pady=3)
+        name_font = ctk.CTkFont(size=12, weight="bold")
+        vhost_font = ctk.CTkFont(size=10, family="Consolas")
 
+        for p in projects:
+            row = ctk.CTkFrame(self.scroll_table, fg_color=BG_ROW, corner_radius=10, height=42)
+            row.pack(fill="x", padx=4, pady=3)
+            row.pack_propagate(False)
+
+            # 1. Acciones empaquetadas PRIMERO a la derecha: nunca se encogen aunque el texto sea largo.
+            # Orden de izquierda a derecha: abrir web, abrir carpeta, abrir BD | separador | eliminar (al final).
+            actions = ctk.CTkFrame(row, fg_color="transparent")
+            actions.pack(side="right", padx=(8, 8), pady=6)
+
+            btn_web = ctk.CTkButton(actions, text="🌐", width=28, height=28, corner_radius=8,
+                                    fg_color=BTN_SEC_BG, hover_color=BTN_SEC_HOVER, text_color=BTN_SEC_TEXT,
+                                    border_width=1, border_color=BORDER,
+                                    command=lambda url=p["vhost"]: webbrowser.open(url))
+            btn_web.pack(side="left", padx=(0, 4))
+            attach_tooltip(btn_web, lambda url=p["vhost"]: _ut("tip_proj_web", url=url), side="top")
+
+            btn_dir = ctk.CTkButton(actions, text="📁", width=28, height=28, corner_radius=8,
+                                    fg_color=BTN_SEC_BG, hover_color=BTN_SEC_HOVER, text_color=BTN_SEC_TEXT,
+                                    border_width=1, border_color=BORDER,
+                                    command=lambda path=p["path"]: self.open_folder(path))
+            btn_dir.pack(side="left", padx=(0, 4))
+            attach_tooltip(btn_dir, lambda: _ut("tip_proj_dir"), side="top")
+
+            db_target = core.db_name_for(p["name"])
+            btn_db = ctk.CTkButton(actions, text="🗄", width=28, height=28, corner_radius=8,
+                                   fg_color=BTN_SEC_BG, hover_color="#2E1065", text_color="#C084FC",
+                                   border_width=1, border_color=BORDER,
+                                   command=lambda d=db_target: self.open_db_manager(d))
+            btn_db.pack(side="left")
+            attach_tooltip(btn_db, lambda d=db_target: _ut("tip_proj_db", db=d), side="top")
+
+            sep = ctk.CTkFrame(actions, width=1, height=18, fg_color=BORDER)
+            sep.pack(side="left", padx=(10, 10))
+
+            btn_del = ctk.CTkButton(actions, text="🗑", width=28, height=28, corner_radius=8,
+                                    fg_color=BTN_SEC_BG, hover_color="#7F1D1D", text_color="#F87171",
+                                    border_width=1, border_color=BORDER,
+                                    command=lambda name=p["name"]: self.delete_project_modal(name))
+            btn_del.pack(side="left")
+            attach_tooltip(btn_del, lambda: _ut("tip_proj_del"), side="top")
+
+            # 2. Metadatos a la izquierda con recorte limpio para nunca desplazar las acciones
             is_lar = p["type"] == "Laravel"
             icon_char = "⚡" if is_lar else "🚀"
             b_color = "#EF4444" if is_lar else "#38BDF8"
 
-            f_icon = ctk.CTkLabel(row, text=icon_char, font=ctk.CTkFont(size=14), width=32)
+            f_icon = ctk.CTkLabel(row, text=icon_char, font=ctk.CTkFont(size=14), width=28)
             f_icon.pack(side="left", padx=(10, 4))
 
-            p_name = ctk.CTkLabel(row, text=p["name"], font=ctk.CTkFont(size=12, weight="bold"),
+            full_name = p["name"]
+            short_name = elide_text_px(full_name, name_font.measure, 134)
+            p_name = ctk.CTkLabel(row, text=short_name, font=name_font,
                                   text_color=TEXT_DARK, width=140, anchor="w")
             p_name.pack(side="left", padx=4)
+            attach_tooltip(p_name, lambda full=full_name, lbl=p_name: full if lbl.cget("text") != full else "",
+                           side="top")
 
             badge = ctk.CTkLabel(row, text=f" {p['type']} ", font=ctk.CTkFont(size=9, weight="bold"),
                                  fg_color=BG_CARD, text_color=b_color, corner_radius=6,
                                  border_width=1, border_color=BORDER)
-            badge.pack(side="left", padx=8)
+            badge.pack(side="left", padx=(6, 6))
 
-            v_host = ctk.CTkLabel(row, text=p["vhost"], font=ctk.CTkFont(size=10, family="Consolas"),
-                                  text_color=TEXT_MUTED, anchor="w")
-            v_host.pack(side="left", fill="x", expand=True, padx=8)
+            # Contenedor elástico de URL: no propaga su tamaño hacia afuera y recorta el texto al ancho real
+            full_url = p["vhost"]
+            vhost_wrap = ctk.CTkFrame(row, fg_color="transparent", height=28, width=10)
+            vhost_wrap.pack_propagate(False)
+            vhost_wrap.pack(side="left", fill="x", expand=True, padx=(4, 4))
 
-            btn_web = ctk.CTkButton(row, text="🌐", width=28, height=28, corner_radius=8,
-                                    fg_color=BTN_SEC_BG, hover_color=BTN_SEC_HOVER, text_color=BTN_SEC_TEXT,
-                                    border_width=1, border_color=BORDER,
-                                    command=lambda url=p["vhost"]: webbrowser.open(url))
-            btn_web.pack(side="right", padx=(2, 8), pady=6)
+            v_host = ctk.CTkLabel(vhost_wrap, text=elide_text_px(full_url, vhost_font.measure, 150),
+                                  font=vhost_font, text_color=TEXT_MUTED, anchor="w")
+            v_host.pack(side="left", fill="x", expand=True)
+            attach_tooltip(v_host, lambda full=full_url, lbl=v_host: full if lbl.cget("text") != full else "",
+                           side="top")
 
-            db_target = core.db_name_for(p["name"])
-            btn_db = ctk.CTkButton(row, text="🗄", width=28, height=28, corner_radius=8,
-                                   fg_color=BTN_SEC_BG, hover_color="#2E1065", text_color="#C084FC",
-                                   border_width=1, border_color=BORDER,
-                                   command=lambda d=db_target: self.open_db_manager(d))
-            btn_db.pack(side="right", padx=2, pady=6)
+            def _fit_vhost(event, lbl=v_host, full=full_url, fnt=vhost_font):
+                avail = max(0, event.width - 8)
+                measure = self._measure_label_text(lbl, fnt)
+                fitted = elide_text_px(full, measure, avail)
+                if lbl.cget("text") != fitted:
+                    lbl.configure(text=fitted)
 
-            btn_dir = ctk.CTkButton(row, text="📁", width=28, height=28, corner_radius=8,
-                                    fg_color=BTN_SEC_BG, hover_color=BTN_SEC_HOVER, text_color=BTN_SEC_TEXT,
-                                    border_width=1, border_color=BORDER,
-                                    command=lambda path=p["path"]: self.open_folder(path))
-            btn_dir.pack(side="right", padx=2, pady=6)
-
-            btn_del = ctk.CTkButton(row, text="🗑", width=28, height=28, corner_radius=8,
-                                    fg_color=BTN_SEC_BG, hover_color="#DC2626", text_color="#EF4444",
-                                    border_width=1, border_color=BORDER,
-                                    command=lambda name=p["name"]: self.delete_project_modal(name))
-            btn_del.pack(side="right", padx=2, pady=6)
+            vhost_wrap.bind("<Configure>", _fit_vhost, add="+")
 
     def get_system_ram_load(self):
         try:
@@ -990,6 +1259,13 @@ class AetherDribbbleApp(ctk.CTk):
         if self.php_var.get() != php_v:
             self.php_var.set(php_v)
 
+        svc_text, svc_state = services_status_summary(status)
+        if hasattr(self, "lbl_storage"):
+            self.lbl_storage.configure(text=_ut("services_title"))
+        if hasattr(self, "lbl_svc_state"):
+            state_color = GREEN_SUCCESS if svc_state == "running" else (AMBER_WARN if svc_state == "partial" else TEXT_MUTED)
+            self.lbl_svc_state.configure(text=f"· {svc_text}", text_color=state_color)
+
         busy = getattr(self, "_master_busy", False)
         if status["all_running"]:
             if not busy:
@@ -1002,9 +1278,12 @@ class AetherDribbbleApp(ctk.CTk):
             if not busy:
                 self.btn_master.configure(text=t("btn_start_stack"), fg_color=GREEN_SUCCESS, hover_color="#059669")
             if hasattr(self, "badge_stack_status"):
-                self.badge_stack_status.configure(text=t("status_standby"), fg_color="#1E293B", text_color=TEXT_STATUS_OFF)
+                if svc_state == "partial":
+                    self.badge_stack_status.configure(text=_ut("status_partial"), fg_color="#453210", text_color="#FBBF24")
+                else:
+                    self.badge_stack_status.configure(text=t("status_standby"), fg_color="#1E293B", text_color=TEXT_STATUS_OFF)
             if hasattr(self, "ram_lbl"):
-                self.ram_lbl.configure(text=t("ram_stack_stopped"))
+                self.ram_lbl.configure(text=t("ram_stack_active") if svc_state == "partial" else t("ram_stack_stopped"))
 
         ram_load = self.get_system_ram_load()
         if hasattr(self, "progress_bar"):
@@ -1014,8 +1293,6 @@ class AetherDribbbleApp(ctk.CTk):
 
         cur_dir = core.get_projects_root()
         self.lbl_active_folder.configure(text=cur_dir)
-        if hasattr(self, "lbl_path_display"):
-            self.lbl_path_display.configure(text=cur_dir)
 
         db_port = status["config"].get("mariadb_port", 3307)
         if hasattr(self, "lbl_side_db_port"):
@@ -1039,14 +1316,12 @@ class AetherDribbbleApp(ctk.CTk):
         self.btn_lang.configure(text="🌐 EN" if cur_lang == "es" else "🌐 ES")
         
         # 1. Top bar
-        if hasattr(self, "lbl_prefix"):
-            self.lbl_prefix.configure(text=t("projects_path_label"))
-        if hasattr(self, "btn_open_folder"):
-            self.btn_open_folder.configure(text=t("open_folder"))
+        if hasattr(self, "lbl_dash_title"):
+            self.lbl_dash_title.configure(text=_ut("dashboard_title"))
 
         # 2. Tarjetas de servicios
         if hasattr(self, "lbl_storage"):
-            self.lbl_storage.configure(text=t("running_services_title"))
+            self.lbl_storage.configure(text=_ut("services_title"))
         if hasattr(self, "port_nginx_lbl"):
             self.port_nginx_lbl.configure(text=t("nginx_card_sub"))
         if hasattr(self, "port_php_lbl"):
@@ -1055,18 +1330,16 @@ class AetherDribbbleApp(ctk.CTk):
         # 3. Acceso rápido
         if hasattr(self, "lbl_quick"):
             self.lbl_quick.configure(text=t("quick_actions_title"))
-        if hasattr(self, "lbl_act_lar"):
-            self.lbl_act_lar.configure(text=t("action_laravel"))
-        if hasattr(self, "lbl_act_wp"):
-            self.lbl_act_wp.configure(text=t("action_wordpress"))
-        if hasattr(self, "lbl_act_local"):
-            self.lbl_act_local.configure(text=t("action_localhost"))
-        if hasattr(self, "lbl_act_folder"):
-            self.lbl_act_folder.configure(text=t("action_folder"))
-        if hasattr(self, "lbl_act_terminal"):
-            self.lbl_act_terminal.configure(text=t("action_terminal"))
-        if hasattr(self, "lbl_act_db"):
-            self.lbl_act_db.configure(text=t("action_database"))
+        if hasattr(self, "btn_act_lar"):
+            self.btn_act_lar.configure(text=f"⚡  {t('action_laravel')}")
+        if hasattr(self, "btn_act_wp"):
+            self.btn_act_wp.configure(text=f"🚀  {t('action_wordpress')}")
+        if hasattr(self, "btn_act_local"):
+            self.btn_act_local.configure(text=f"🌐  {t('action_localhost')}")
+        if hasattr(self, "btn_act_terminal"):
+            self.btn_act_terminal.configure(text=f"💻  {t('action_terminal')}")
+        if hasattr(self, "btn_act_db"):
+            self.btn_act_db.configure(text=f"🗄  {t('action_database')}")
 
         # 4. Tabla de proyectos
         if hasattr(self, "lbl_files"):
