@@ -36,8 +36,18 @@ class IndividualServicesTest(unittest.TestCase):
             core.stop_service("mariadb")
         kill.assert_called_once_with("mariadbd.exe", "mysqld.exe")
 
+    def test_restart_service_solo_toca_el_pedido(self):
+        with mock.patch.object(core, "_kill") as kill, mock.patch.object(core, "_stop_nginx") as stop_ng, \
+             mock.patch.object(core, "_start_nginx") as ng, mock.patch.object(core, "_start_php") as php, \
+             mock.patch.object(core, "_start_mariadb") as db:
+            core.restart_service("php")
+        kill.assert_called_once_with("php-cgi.exe")
+        php.assert_called_once()
+        for other in (stop_ng, ng, db):
+            other.assert_not_called()
+
     def test_nombre_desconocido_se_rechaza(self):
-        for fn in (core.start_service, core.stop_service):
+        for fn in (core.start_service, core.stop_service, core.restart_service):
             with self.assertRaises(ValueError):
                 fn("redis")
 

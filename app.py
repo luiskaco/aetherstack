@@ -90,6 +90,7 @@ _UX_TEXTS = {
         "tip_proj_db": "Abrir base de datos ({db})",
         "tip_proj_del": "Eliminar proyecto",
         "tip_service_switch": "Iniciar o detener {service}",
+        "tip_service_restart": "Reiniciar {service}",
     },
     "en": {
         "dashboard_title": "Dashboard",
@@ -108,6 +109,7 @@ _UX_TEXTS = {
         "tip_proj_db": "Open database ({db})",
         "tip_proj_del": "Delete project",
         "tip_service_switch": "Start or stop {service}",
+        "tip_service_restart": "Restart {service}",
     },
 }
 
@@ -238,6 +240,7 @@ class _Tooltip:
                 scale = 1.0
 
             win = tk.Toplevel(self.widget)
+            win.withdraw()  # oculto hasta ubicarlo: si no, puede aparecer un instante en la esquina de la pantalla
             win.wm_overrideredirect(True)
             win.wm_attributes("-topmost", True)
             border_px = max(1, round(scale))
@@ -282,6 +285,7 @@ class _Tooltip:
             x = max(left + margin, min(x, left + app.winfo_width() - tw - margin))
             y = max(ventana_top + margin, min(y, ventana_top + app.winfo_height() - th - margin))
             win.wm_geometry(f"+{x}+{y}")
+            win.deiconify()
             win.lift()
             self._win = win
         except Exception:
@@ -323,6 +327,15 @@ class AetherDribbbleApp(ctk.CTk):
         self._svc_anim = {}
         self._svc_hide_jobs = {}
         self._svc_ui = {}
+        # Reinicio por servicio, creación y borrado de proyectos, y buscador
+        self._svc_running = {}
+        self._restart_btns = {}
+        self._creating = None
+        self._deleting = set()
+        self._delete_lock = threading.Lock()  # dos borrados a la vez escribirían vhosts y hosts juntos
+        self._rows = []
+        self._no_match = None
+        self._search_job = None
 
         self.build_dribbble_layout()
         self.refresh_status()
@@ -603,6 +616,13 @@ class AetherDribbbleApp(ctk.CTk):
         ctk.CTkLabel(row, text=icon, font=ctk.CTkFont(size=17), width=26).pack(side="left", padx=(0, 8))
         sw = self._make_service_switch(row, name, title)
         setattr(self, {"nginx": "sw_nginx", "php": "sw_php", "mariadb": "sw_db"}[name], sw)
+        restart = ctk.CTkButton(row, text="⟳", width=24, height=24, corner_radius=8,
+                                fg_color=BTN_SEC_BG, hover_color=BTN_SEC_HOVER, text_color=BTN_SEC_TEXT,
+                                border_width=1, border_color=BORDER, font=ctk.CTkFont(size=16, weight="bold"),
+                                state="disabled", command=lambda: self.restart_service(name))
+        restart.pack(side="right", padx=(0, 8))
+        attach_tooltip(restart, lambda s=title: _ut("tip_service_restart", service=s), side="left")
+        self._restart_btns[name] = restart
         dot = ctk.CTkLabel(row, text="●", font=ctk.CTkFont(size=10), text_color=DOT_OFF_NEUTRAL, width=12)
         dot.pack(side="left", padx=(0, 6))
         title_lbl = ctk.CTkLabel(row, text=title, font=ctk.CTkFont(size=12, weight="bold"), text_color=TEXT_DARK)
@@ -663,8 +683,31 @@ class AetherDribbbleApp(ctk.CTk):
             self.refresh_status()  # devuelve el interruptor a su estado real
             return
         want_on = bool(sw.get())
+        self._run_service_action(name, core.start_service if want_on else core.stop_service)
+
+    def restart_service(self, name):
+        """Detiene y vuelve a iniciar un servicio que está en marcha."""
+        if name in self._svc_busy or getattr(self, "_master_busy", False) or not self._svc_running.get(name):
+            return
+        self._run_service_action(name, core.restart_service)
+
+    def _paint_restart(self, name):
+        """Reiniciar solo se ofrece con el servicio en marcha y sin otra operación encima."""
+        button = self._restart_btns.get(name)
+        if button is None:
+            return
+        ready = (self._svc_running.get(name) and name not in self._svc_busy
+                 and not getattr(self, "_master_busy", False))
+        state = "normal" if ready else "disabled"
+        if button.cget("state") != state:
+            button.configure(state=state)
+
+    def _run_service_action(self, name, action):
+        """Ejecuta una operación del servicio en un hilo, con sus controles bloqueados hasta terminar."""
+        sw = self._service_switch(name)
         self._svc_busy.add(name)
         sw.configure(state="disabled")
+        self._paint_restart(name)
 
         def finish():
             self._svc_busy.discard(name)
@@ -673,7 +716,7 @@ class AetherDribbbleApp(ctk.CTk):
 
         def run():
             try:
-                (core.start_service if want_on else core.stop_service)(name)
+                action(name)
             finally:
                 self.after(100, finish)
 
@@ -805,6 +848,7 @@ class AetherDribbbleApp(ctk.CTk):
             return
         self._svc_busy.add(name)
         self._service_switch(name).configure(state="disabled")
+        self._paint_restart(name)
         self._lock_master(True)
         job = self._svc_hide_jobs.pop(name, None)
         if job:
@@ -964,6 +1008,19 @@ class AetherDribbbleApp(ctk.CTk):
                                         hover_color="#1E293B", width=90, height=24, command=self.load_projects_list)
         self.btn_reload.pack(side="right")
 
+        self.search_entry = ctk.CTkEntry(t_head, width=190, height=24, corner_radius=8, border_width=1,
+                                         fg_color=SEARCH_BG, border_color=BORDER, text_color=TEXT_DARK,
+                                         placeholder_text=t("search_placeholder"),
+                                         placeholder_text_color=TEXT_MUTED, font=ctk.CTkFont(size=11))
+        self.search_entry.pack(side="right", padx=(0, 8))
+        for event in ("<KeyRelease>", "<<Paste>>", "<<Cut>>"):
+            self.search_entry.bind(event, self._schedule_filter)
+        self.search_entry.bind("<Escape>", self._clear_search)
+
+        # Solo se muestra mientras se crea un proyecto; se empaqueta al final para no empujar a los demás
+        self.lbl_creating = ctk.CTkLabel(t_head, text="", height=24, font=ctk.CTkFont(size=11, weight="bold"),
+                                         text_color=ACCENT_TEXT)
+
         self.scroll_table = ctk.CTkScrollableFrame(self.view_container, fg_color=BG_CARD, corner_radius=12,
                                                   border_width=1, border_color=BORDER, height=120)
         self.scroll_table.pack(fill="both", expand=True)
@@ -982,10 +1039,62 @@ class AetherDribbbleApp(ctk.CTk):
             pass
         return fallback_font.measure
 
+    def _schedule_filter(self, _event=None):
+        """Filtra cuando se deja de escribir, no en cada tecla."""
+        if self._search_job is not None:
+            self.after_cancel(self._search_job)
+        self._search_job = self.after(200, self.apply_project_filter)
+
+    def _clear_search(self, _event=None):
+        self.search_entry.delete(0, "end")
+        self.apply_project_filter()
+
+    def apply_project_filter(self):
+        """Muestra u oculta las filas ya creadas según el nombre o la dirección; no lee el disco."""
+        if self._search_job is not None:
+            self.after_cancel(self._search_job)
+            self._search_job = None
+        query = self.search_entry.get().strip().lower()
+        changed = False
+        after_row = None  # siguiente fila visible: la que reaparece va delante de ella
+        for row in reversed(self._rows):
+            want = not query or query in row["name"].lower() or query in row["url"].lower()
+            if want != row["shown"]:
+                changed = True
+                row["shown"] = want
+                if want:
+                    row["frame"].pack(fill="x", padx=4, pady=3)
+                    if after_row is not None:
+                        # Directo en Tk: CustomTkinter recordaría "before" y fallaría al cambiar la escala
+                        tk.Pack.pack_configure(row["frame"], before=after_row)
+                else:
+                    row["frame"].pack_forget()
+            if want:
+                after_row = row["frame"]
+
+        if self._rows and after_row is None:
+            if self._no_match is None:
+                self._no_match = ctk.CTkLabel(self.scroll_table, font=ctk.CTkFont(size=12), text_color=TEXT_MUTED)
+                self._no_match.pack(pady=40)
+                changed = True
+            self._no_match.configure(text=t("search_no_matches"))
+        elif self._no_match is not None:
+            self._no_match.destroy()
+            self._no_match = None
+        if changed:
+            self.scroll_table._parent_canvas.yview_moveto(0)
+
+    def _paint_deleting(self, row):
+        row["badge"].configure(text=f" {t('project_deleting')} ", text_color=AMBER_WARN)
+        for button in row["buttons"]:
+            button.configure(state="disabled")
+
     def load_projects_list(self):
         core.write_default_index()
         for w in self.scroll_table.winfo_children():
             w.destroy()
+        self._rows = []
+        self._no_match = None
 
         projects = core.list_projects()
         self._last_project_names = [p["name"] for p in projects]
@@ -1082,6 +1191,14 @@ class AetherDribbbleApp(ctk.CTk):
                     lbl.configure(text=fitted)
 
             vhost_wrap.bind("<Configure>", _fit_vhost, add="+")
+
+            entry = {"name": full_name, "url": full_url, "frame": row, "shown": True, "badge": badge,
+                     "buttons": (btn_web, btn_dir, btn_db, btn_del)}
+            self._rows.append(entry)
+            if full_name in self._deleting:
+                self._paint_deleting(entry)
+
+        self.apply_project_filter()
 
     def get_system_ram_load(self):
         try:
@@ -1254,6 +1371,10 @@ class AetherDribbbleApp(ctk.CTk):
         self._paint_service_switch("php", status["php"]["running"])
         self._paint_service_switch("mariadb", status["mariadb"]["running"])
 
+        for name in ("nginx", "php", "mariadb"):
+            self._svc_running[name] = status[name]["running"]
+            self._paint_restart(name)
+
         php_v = status["php"]["version"]
         self.label_php_title.configure(text=f"PHP FastCGI ({php_v})")
         if self.php_var.get() != php_v:
@@ -1346,6 +1467,9 @@ class AetherDribbbleApp(ctk.CTk):
             self.lbl_files.configure(text=t("projects_table_title"))
         if hasattr(self, "btn_reload"):
             self.btn_reload.configure(text=t("reload_list"))
+        if hasattr(self, "search_entry"):
+            self.search_entry.configure(placeholder_text=t("search_placeholder"))
+            self._paint_creating()
 
         # 5. Right Sidebar
         if hasattr(self, "lbl_side_title"):
@@ -1422,6 +1546,8 @@ class AetherDribbbleApp(ctk.CTk):
         base = RED_ERROR if status["all_running"] else GREEN_SUCCESS
         self._master_busy = True
         self.btn_master.configure(state="disabled", text_color_disabled="#FFFFFF")
+        for name in self._restart_btns:
+            self._paint_restart(name)
         self._animate_master(base)
 
         def finish():
@@ -1600,7 +1726,55 @@ class AetherDribbbleApp(ctk.CTk):
         win.after(80, btn_cancel.focus)
         return win
 
+    def _paint_creating(self):
+        """Aviso en la tarjeta de proyectos y botones de crear bloqueados mientras hay una creación."""
+        if self._creating:
+            text = t("creating_project", name=elide_text(self._creating, 24))
+            self.lbl_creating.configure(text=text.replace("……", "…"))  # nombre recortado: un solo "…"
+            self.lbl_creating.pack(side="left", padx=(10, 0))
+        else:
+            self.lbl_creating.pack_forget()
+        for button in (self.btn_act_lar, self.btn_act_wp):
+            button.configure(state="disabled" if self._creating else "normal")
+
+    def _create_project(self, ptype, name):
+        if self._creating:
+            return
+        self._creating = name
+        self._paint_creating()
+
+        def run():
+            try:
+                create = core.create_project_laravel if ptype == "laravel" else core.create_project_wordpress
+                success, msg = create(name)
+            except Exception as exc:
+                success, msg = False, str(exc) or type(exc).__name__
+            self.after(0, lambda: self._create_done(ptype, name, success, msg))
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def _create_done(self, ptype, name, success, msg):
+        self._creating = None
+        self._paint_creating()
+        self.load_projects_list()
+        self.refresh_status()
+        if not success:
+            self.after(50, lambda: self.show_dark_alert(t("alert_create_error_title"), msg, alert_type="error"))
+            return
+        db_p = self.state_data.get("mariadb_port", 3307)
+        self.after(50, lambda: self.show_dark_alert(
+            t("alert_project_created_title"),
+            t("alert_project_created_msg", type=ptype.capitalize(), name=name, port=db_p),
+            alert_type="success"
+        ))
+        if "Aviso:" in msg:
+            note = msg[msg.index("Aviso:"):]
+            self.after(400, lambda: self.show_dark_alert(
+                t("alert_project_created_title"), note, alert_type="warning"))
+
     def prompt_project(self, ptype):
+        if self._creating:
+            return
         status = core.get_status()
         if not status["all_running"]:
             self.show_dark_alert(
@@ -1660,30 +1834,7 @@ class AetherDribbbleApp(ctk.CTk):
                 return
 
             win.destroy()
-
-            def run():
-                if ptype == "laravel":
-                    success, msg = core.create_project_laravel(name)
-                else:
-                    success, msg = core.create_project_wordpress(name)
-
-                self.after(0, self.load_projects_list)
-                self.after(0, self.refresh_status)
-                if success:
-                    db_p = self.state_data.get("mariadb_port", 3307)
-                    self.after(50, lambda: self.show_dark_alert(
-                        t("alert_project_created_title"),
-                        t("alert_project_created_msg", type=ptype.capitalize(), name=name, port=db_p),
-                        alert_type="success"
-                    ))
-                    if "Aviso:" in msg:
-                        note = msg[msg.index("Aviso:"):]
-                        self.after(400, lambda: self.show_dark_alert(
-                            t("alert_project_created_title"), note, alert_type="warning"))
-                else:
-                    self.after(50, lambda: self.show_dark_alert(t("alert_create_error_title"), msg, alert_type="error"))
-
-            threading.Thread(target=run, daemon=True).start()
+            self._create_project(ptype, name)
 
         def on_cancel():
             win.destroy()
@@ -1706,20 +1857,44 @@ class AetherDribbbleApp(ctk.CTk):
 
         win.grab_set()
 
-    def delete_project_modal(self, name):
-        def do_delete():
-            success, msg = core.delete_project(name, delete_db=True)
-            self.after(0, self.load_projects_list)
-            self.after(0, self.refresh_status)
-            if not success:
-                self.after(50, lambda: self.show_dark_alert(t("alert_delete_error_title"), msg, alert_type="error"))
+    def _delete_project(self, name):
+        if name in self._deleting:
+            return
+        self._deleting.add(name)
+        for row in self._rows:
+            if row["name"] == name:
+                self._paint_deleting(row)
 
+        def run():
+            try:
+                with self._delete_lock:
+                    success, msg = core.delete_project(name, delete_db=True)
+            except Exception as exc:
+                success, msg = False, str(exc) or type(exc).__name__
+            try:
+                self.after(0, lambda: self._delete_done(name, success, msg))
+            except (RuntimeError, tk.TclError):
+                pass  # la ventana se cerró mientras se borraba
+
+        # Sin daemon: cerrar la app no deja el borrado a medias
+        threading.Thread(target=run, daemon=False).start()
+
+    def _delete_done(self, name, success, msg):
+        self._deleting.discard(name)
+        self.load_projects_list()
+        self.refresh_status()
+        if not success:
+            self.after(50, lambda: self.show_dark_alert(t("alert_delete_error_title"), msg, alert_type="error"))
+
+    def delete_project_modal(self, name):
+        if name in self._deleting:
+            return
         db_name = core.db_name_for(name)
         self.show_dark_confirm(
             t("modal_delete_title"),
             t("modal_delete_msg", name=name, db_name=db_name),
             confirm_text=t("modal_delete_btn"),
-            on_confirm=do_delete,
+            on_confirm=lambda: self._delete_project(name),
             require_text=name
         )
 

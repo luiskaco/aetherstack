@@ -8,6 +8,7 @@ import importlib
 import importlib.util
 import os
 import sys
+import time
 import types
 import unittest
 from unittest import mock
@@ -272,6 +273,238 @@ class DashboardLayoutUITests(unittest.TestCase):
         self.win.update()
         grown_h = self.win.scroll_table._parent_frame.winfo_height()
         self.assertGreater(grown_h, base_h + 60)
+
+
+class ExtrasUITests(unittest.TestCase):
+    """Buscador, reinicio por servicio, creación, borrado y mensajes de ayuda, con el motor simulado."""
+    setUp = DashboardLayoutUITests.setUp
+    _cleanup_win = DashboardLayoutUITests._cleanup_win
+
+    def _engine(self, **results):
+        """Sustituye las operaciones del motor: nada toca procesos, disco, hosts ni el navegador."""
+        mocks = {}
+        for name in ("start_service", "stop_service", "restart_service", "start_services", "stop_services",
+                     "delete_project", "create_project_wordpress", "create_project_laravel"):
+            patcher = mock.patch.object(core, name, return_value=results.get(name, (True, "")))
+            mocks[name] = patcher.start()
+            self.addCleanup(patcher.stop)
+        return mocks
+
+    def _held_thread(self, action):
+        """Ejecuta la acción sin lanzar su hilo y devuelve (trabajo pendiente, daemon)."""
+        held = []
+
+        def fake(target=None, daemon=None, **_kwargs):
+            held.append((target, daemon))
+            return mock.Mock()
+
+        with mock.patch.object(app.threading, "Thread", side_effect=fake):
+            action()
+        return held[0] if held else (None, None)
+
+    def _wait(self, condition, seconds=3.0):
+        limit = time.monotonic() + seconds
+        while not condition():
+            self.assertLess(time.monotonic(), limit, "la condición no se cumplió a tiempo")
+            self.win.update()
+            time.sleep(0.01)
+
+    def _visible(self):
+        self.win.update()
+        frames = self.win.scroll_table.pack_slaves()
+        return [row["name"] for frame in frames for row in self.win._rows if row["frame"] is frame]
+
+    def _key(self, keysym, release=False):
+        """Pulsa una tecla en el buscador; otra ventana puede haberle quitado el foco justo antes."""
+        entry = self.win.search_entry._entry
+        if entry.focus_get() is not entry:
+            entry.focus_force()
+            self.win.update()  # sin procesar el cambio de foco, la tecla se pierde
+        entry.event_generate("<KeyPress>", keysym=keysym)
+        if release:
+            entry.event_generate("<KeyRelease>", keysym=keysym)
+
+    def _type(self, text):
+        entry = self.win.search_entry
+        entry.delete(0, "end")
+        entry.insert(0, text)
+        self.win.apply_project_filter()
+
+    # ----- Buscador -----
+    def test_busca_por_nombre_y_direccion_sin_leer_disco_ni_recrear_filas(self):
+        frames = [row["frame"] for row in self.win._rows]
+        names = [row["name"] for row in self.win._rows]
+        core.list_projects.reset_mock()
+        core.write_default_index.reset_mock()
+        self._type("ELCANCER")
+        self.assertEqual(self._visible(), ["elcancernoesperaIA"])
+        self._type("laravel.local")
+        self.assertEqual(self._visible(), ["api-laravel"])
+        self._type("")
+        self.assertEqual(self._visible(), names)  # mismo orden
+        self.assertEqual([row["frame"] for row in self.win._rows], frames)
+        core.list_projects.assert_not_called()
+        core.write_default_index.assert_not_called()
+
+    def test_sin_coincidencias_lo_dice_en_es_y_en(self):
+        self._type("zzz")
+        self.assertEqual(self._visible(), [])
+        self.assertIn("Ningún proyecto", self.win._no_match.cget("text"))
+        self.win.toggle_language()
+        self.assertEqual(self.win.search_entry.get(), "zzz")  # recargar la lista no borra lo escrito
+        self.assertEqual(self._visible(), [])
+        self.assertIn("No project", self.win._no_match.cget("text"))
+        self._type("api")
+        self.assertIsNone(self.win._no_match)
+
+    def test_espera_a_que_se_deje_de_escribir_y_escape_limpia(self):
+        self.win.focus_force()
+        self.win.update()
+        for char in "api":
+            self._key(char, release=True)
+        self.assertEqual(len(self._visible()), 3)  # todavía no filtró
+        self._wait(lambda: self._visible() == ["api-laravel"])
+        self.win.refresh_status()
+        self.assertEqual(self.win.search_entry.get(), "api")
+        self._key("Escape")
+        self.assertEqual(self.win.search_entry.get(), "")
+        self.assertEqual(len(self._visible()), 3)
+
+    def test_cambiar_la_escala_tras_filtrar_no_rompe_el_orden(self):
+        names = [row["name"] for row in self.win._rows]
+        self._type("elcancer")
+        self._type("")
+        errors = []
+        self.win.report_callback_exception = lambda *args: errors.append(args)
+        app.ctk.set_widget_scaling(1.25)
+        try:
+            self.assertEqual(self._visible(), names)
+        finally:
+            app.ctk.set_widget_scaling(1.0)
+        self.assertEqual(self._visible(), names)
+        self.assertEqual(errors, [])
+
+    # ----- Reiniciar cada servicio -----
+    def test_reiniciar_solo_con_el_servicio_en_marcha_y_libre(self):
+        buttons = self.win._restart_btns
+        state = lambda name: buttons[name].cget("state")
+        self.assertEqual([state(n) for n in buttons], ["disabled"] * 3)
+        self._fake_status["nginx"]["running"] = True
+        self.win.refresh_status()
+        self.assertEqual((state("nginx"), state("php")), ("normal", "disabled"))
+        self.win._master_busy = True
+        self.win.refresh_status()
+        self.assertEqual(state("nginx"), "disabled")
+        self.win._master_busy = False
+        self.win._svc_busy.add("nginx")  # actualizándose
+        self.win.refresh_status()
+        self.assertEqual(state("nginx"), "disabled")
+
+    def test_reiniciar_bloquea_lo_mismo_que_el_interruptor(self):
+        engine = self._engine()
+        self._fake_status["mariadb"]["running"] = True
+        self.win.refresh_status()
+        run, _daemon = self._held_thread(self.win._restart_btns["mariadb"].invoke)
+        self.assertEqual(self.win.sw_db.cget("state"), "disabled")
+        self.assertEqual(self.win._restart_btns["mariadb"].cget("state"), "disabled")
+        self.assertEqual(self._held_thread(self.win.toggle_services), (None, None))
+        self.assertEqual(self._held_thread(lambda: self.win.restart_service("mariadb")), (None, None))
+        run()
+        self._wait(lambda: self.win.sw_db.cget("state") == "normal")
+        engine["restart_service"].assert_called_once_with("mariadb")
+        self.assertEqual(self.win._restart_btns["mariadb"].cget("state"), "normal")
+
+    def test_ayuda_de_reiniciar_en_es_y_en(self):
+        tip = self.win._restart_btns["nginx"]._tooltip
+        self.assertEqual(tip.get_text(), "Reiniciar Nginx Web Server")
+        self.win.toggle_language()
+        self.assertEqual(tip.get_text(), "Restart Nginx Web Server")
+
+    # ----- Crear proyecto -----
+    def test_crear_avisa_y_no_admite_otra_creacion(self):
+        engine = self._engine()
+        run, _daemon = self._held_thread(lambda: self.win._create_project("wordpress", "mi-sitio"))
+        self.win.update()
+        self.assertTrue(self.win.lbl_creating.winfo_ismapped())
+        self.assertEqual(self.win.lbl_creating.cget("text"), "Creando mi-sitio…")
+        for button in (self.win.btn_act_lar, self.win.btn_act_wp):
+            self.assertEqual(button.cget("state"), "disabled")
+        self.assertIsNone(self.win.prompt_project("laravel"))
+        self.assertEqual(self._held_thread(lambda: self.win._create_project("laravel", "otro")), (None, None))
+        self.win.toggle_language()
+        self.assertEqual(self.win.lbl_creating.cget("text"), "Creating mi-sitio…")
+        with mock.patch.object(self.win, "show_dark_alert") as alert:
+            run()
+            self._wait(lambda: alert.called)
+        engine["create_project_wordpress"].assert_called_once_with("mi-sitio")
+        engine["create_project_laravel"].assert_not_called()
+        self.assertFalse(self.win.lbl_creating.winfo_ismapped())
+        self.assertEqual(self.win.btn_act_wp.cget("state"), "normal")
+
+    def test_un_error_inesperado_al_crear_avisa_y_libera(self):
+        self._engine()["create_project_laravel"].side_effect = OSError("sin red")
+        run, _daemon = self._held_thread(lambda: self.win._create_project("laravel", "api"))
+        with mock.patch.object(self.win, "show_dark_alert") as alert:
+            run()
+            self._wait(lambda: alert.called)
+        self.assertIn("sin red", alert.call_args.args[1])
+        self.assertIsNone(self.win._creating)
+        self.assertEqual(self.win.btn_act_lar.cget("state"), "normal")
+
+    # ----- Eliminar proyecto -----
+    def test_borrar_exige_el_nombre_y_marca_la_fila_mientras_trabaja(self):
+        engine = self._engine()
+        with mock.patch.object(self.win, "show_dark_confirm") as confirm:
+            self.win.delete_project_modal("api-laravel")
+        self.assertEqual(confirm.call_args.kwargs["require_text"], "api-laravel")
+        run, daemon = self._held_thread(confirm.call_args.kwargs["on_confirm"])
+        self.assertFalse(daemon)
+
+        def row():
+            return next(r for r in self.win._rows if r["name"] == "api-laravel")
+
+        for _ in range(2):  # recién marcada y después de recargar la lista
+            self.assertEqual(row()["badge"].cget("text").strip(), "Eliminando…")
+            self.assertEqual({b.cget("state") for b in row()["buttons"]}, {"disabled"})
+            self.win.load_projects_list()
+        with mock.patch.object(self.win, "show_dark_confirm") as again:
+            self.win.delete_project_modal("api-laravel")
+        again.assert_not_called()
+        run()
+        self._wait(lambda: not self.win._deleting)
+        engine["delete_project"].assert_called_once_with("api-laravel", delete_db=True)
+        self.assertEqual(row()["badge"].cget("text").strip(), "Laravel")
+
+    def test_un_fallo_al_borrar_se_avisa(self):
+        self._engine()["delete_project"].side_effect = PermissionError("carpeta en uso")
+        run, _daemon = self._held_thread(lambda: self.win._delete_project("api-laravel"))
+        with mock.patch.object(self.win, "show_dark_alert") as alert:
+            run()
+            self._wait(lambda: alert.called)
+        self.assertIn("carpeta en uso", alert.call_args.args[1])
+        self.assertEqual(self.win._deleting, set())
+
+    # ----- Mensajes de ayuda -----
+    def test_la_ayuda_se_ubica_oculta_y_despues_se_muestra(self):
+        calls = []
+
+        class Spy(app.tk.Toplevel):
+            def withdraw(self):
+                calls.append("ocultar")
+                super().withdraw()
+
+            def wm_geometry(self, *args):
+                calls.append("ubicar")
+                return super().wm_geometry(*args)
+
+            def deiconify(self):
+                calls.append("mostrar")
+                super().deiconify()
+
+        with mock.patch.object(app.tk, "Toplevel", Spy):
+            self.win.btn_lang._tooltip._show()
+        self.assertEqual(calls, ["ocultar", "ubicar", "mostrar"])
+        self.win.btn_lang._tooltip.hide()
 
 
 if __name__ == "__main__":

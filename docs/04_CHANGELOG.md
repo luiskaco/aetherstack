@@ -8,6 +8,15 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Sin publicar]
 
+### Añadido
+- **Buscador de proyectos:** filtra la lista por nombre o dirección.
+- **Reiniciar un servicio:** botón junto al interruptor de Nginx, PHP y MariaDB.
+- **Aviso "Creando…":** se ve mientras se crea un proyecto, y no se admiten dos creaciones a la vez.
+
+### Corregido
+- **Eliminar un proyecto** ya no congela la ventana: corre aparte y la fila muestra "Eliminando…".
+- **Mensajes de ayuda** que a veces aparecían en la esquina de la pantalla.
+
 ### Cambiado
 - **UX del dashboard (`app.py`):** botones de acción de proyectos con tamaño fijo y recorte de nombre/URL con elipsis (`…`); botón eliminar al final y separado visualmente; cabecera "Servicios" con estado real (detenidos / parcial / activos); interruptores y puntos detenidos en tono neutro; tooltips bilingües (ES/EN) en botones de solo icono; lista de proyectos con mayor alto disponible y sin repetición de ruta ni "abrir carpeta" (centralizado en el panel derecho).
 

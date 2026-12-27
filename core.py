@@ -634,6 +634,11 @@ def stop_service(name):
     time.sleep(0.5)
     return get_status()
 
+def restart_service(name):
+    """Detiene y vuelve a iniciar un solo servicio; el nombre lo valida stop_service."""
+    stop_service(name)
+    return start_service(name)
+
 def switch_php(version):
     if version not in get_installed_php_versions():
         return get_status()
