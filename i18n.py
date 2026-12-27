@@ -79,6 +79,10 @@ TRANSLATIONS = {
         # Projects Table
         "projects_table_title": "Mis Proyectos",
         "reload_list": "Recargar lista",
+        "search_placeholder": "Buscar proyecto…",
+        "search_no_matches": "Ningún proyecto coincide con la búsqueda.",
+        "creating_project": "Creando {name}…",
+        "project_deleting": "Eliminando…",
         "no_projects_found": "No hay proyectos WordPress ni Laravel en la carpeta.",
         
         # Right Sidebar
@@ -216,6 +220,10 @@ TRANSLATIONS = {
         # Projects Table
         "projects_table_title": "My Projects",
         "reload_list": "Reload list",
+        "search_placeholder": "Search projects…",
+        "search_no_matches": "No project matches your search.",
+        "creating_project": "Creating {name}…",
+        "project_deleting": "Deleting…",
         "no_projects_found": "No WordPress or Laravel projects found in folder.",
         
         # Right Sidebar

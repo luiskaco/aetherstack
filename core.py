@@ -208,8 +208,12 @@ def is_port_in_use(port, host='127.0.0.1'):
         s.settimeout(0.3)
         return s.connect_ex((host, port)) == 0
 
-def _running_process_names():
-    """Nombres (en minúsculas) de todos los procesos activos, vía API de Windows (~2 ms, sin lanzar tasklist)."""
+def _process_api():
+    """Estructura y prototipos de la lista de procesos, definidos una sola vez.
+
+    Van sobre una instancia propia de kernel32: la de ctypes.windll es compartida y redefinir ahí los
+    tipos en cada llamada hacía fallar a dos hilos que consultaban a la vez.
+    """
     import ctypes
     from ctypes import wintypes
 
@@ -222,12 +226,21 @@ def _running_process_names():
             ("dwFlags", wintypes.DWORD), ("szExeFile", wintypes.WCHAR * 260),
         ]
 
-    k32 = ctypes.windll.kernel32
+    k32 = ctypes.WinDLL("kernel32")
     k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
     k32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
     k32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
     k32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
     k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    return ctypes, wintypes, k32, PROCESSENTRY32W
+
+_PROCESS_API = _process_api() if sys.platform == "win32" else None
+
+def _running_process_names():
+    """Nombres (en minúsculas) de todos los procesos activos, vía API de Windows (~2 ms, sin lanzar tasklist)."""
+    if _PROCESS_API is None:
+        raise OSError("La lista de procesos solo está disponible en Windows.")
+    ctypes, wintypes, k32, PROCESSENTRY32W = _PROCESS_API
 
     TH32CS_SNAPPROCESS = 0x2
     snap = k32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
@@ -633,6 +646,11 @@ def stop_service(name):
         _kill("mariadbd.exe", "mysqld.exe")
     time.sleep(0.5)
     return get_status()
+
+def restart_service(name):
+    """Detiene y vuelve a iniciar un solo servicio; el nombre lo valida stop_service."""
+    stop_service(name)
+    return start_service(name)
 
 def switch_php(version):
     if version not in get_installed_php_versions():

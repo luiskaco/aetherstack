@@ -6,9 +6,9 @@
 
 ## Dónde quedó
 
-- **Última actualización:** 2026-12-20
-- **Dónde quedó:** mejoras de UX del dashboard fusionadas en `main`, sin publicar en un release. Base v1.2.8 estable.
-- **Próximo paso:** T-10 (probar PHP y MariaDB reales) y T-01 (el `taskkill` mata procesos ajenos). Para publicar un release, seguir `RUNBOOK.md` § 5.
+- **Última actualización:** 2026-12-26
+- **Dónde quedó:** mejoras prácticas aprobadas por el usuario y fusionadas en `main` (buscador, reinicio por servicio, avisos y refresco automático). Reiniciar, crear y eliminar probados con el stack real el 2026-12-26. Todo eso y las mejoras de UX del dashboard siguen sin publicar en un release. Base v1.2.8 estable. El rediseño con tema claro y menú superior se descartó el 2026-12-26 porque no gustó: queda como referencia en la rama local `feat/ui-redesign`, no se retoma sin que el usuario lo pida.
+- **Próximo paso:** T-10 y T-01. Para publicar un release, seguir `RUNBOOK.md` § 5.
 - **Bloqueos:** ninguno. Falta desinstalar Laragon, que decide el usuario conservando `respaldo-laragon-2026-11-09`.
 
 ## Abiertas
@@ -31,5 +31,3 @@
   Hecho cuando: se decide si la lista las muestra (hoy se ocultan).
 - [ ] **T-10 — Completar la prueba de actualizaciones de servicios con PHP y MariaDB reales** · RF-08 a RF-15, ADR-006
   Hecho cuando: `services-latest` lista todos los servicios (hoy solo Nginx 1.31.10) y probaste actualizar PHP y MariaDB reales desde GitHub, incluida la vuelta atrás de MariaDB.
-- [ ] **T-09 — Ideas a futuro**
-  Hecho cuando: se decide cuáles se hacen: HTTPS local automático con certificados SSL, Node.js y NPM en la terminal integrada, exportar una base a `.sql` desde la pestaña de proyectos, y un manifiesto para Scoop o winget (paso 3 de las actualizaciones automáticas).
