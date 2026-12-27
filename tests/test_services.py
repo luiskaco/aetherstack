@@ -1,4 +1,6 @@
 """Inicio y parada de servicios individuales (nginx, php, mariadb)."""
+import sys
+import threading
 import unittest
 from unittest import mock
 
@@ -50,6 +52,33 @@ class IndividualServicesTest(unittest.TestCase):
         for fn in (core.start_service, core.stop_service, core.restart_service):
             with self.assertRaises(ValueError):
                 fn("redis")
+
+
+@unittest.skipUnless(sys.platform == "win32", "usa la API de procesos de Windows")
+class RunningProcessesTest(unittest.TestCase):
+    def test_varios_hilos_a_la_vez_no_se_pisan(self):
+        errors = []
+        start = threading.Barrier(8)
+
+        def worker():
+            start.wait()
+            try:
+                for _ in range(150):
+                    self.assertTrue(core._running_process_names())
+            except Exception as exc:
+                errors.append(exc)
+
+        interval = sys.getswitchinterval()
+        sys.setswitchinterval(1e-6)  # cambia de hilo muy seguido para que el choque aparezca
+        try:
+            threads = [threading.Thread(target=worker) for _ in range(8)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        finally:
+            sys.setswitchinterval(interval)
+        self.assertEqual(errors, [])
 
 
 if __name__ == "__main__":

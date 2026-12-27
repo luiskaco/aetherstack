@@ -44,6 +44,8 @@ import core  # noqa: E402
 import i18n  # noqa: E402
 import tray  # noqa: E402
 
+REAL_AUTO_REFRESH = app.AetherDribbbleApp.auto_refresh_loop
+
 
 class ElideTextTests(unittest.TestCase):
     def test_elide_text_conserva_cortos_y_recorta_largos(self):
@@ -483,6 +485,15 @@ class ExtrasUITests(unittest.TestCase):
             self._wait(lambda: alert.called)
         self.assertIn("carpeta en uso", alert.call_args.args[1])
         self.assertEqual(self.win._deleting, set())
+
+    # ----- Refresco automático -----
+    def test_el_refresco_sigue_programado_tras_un_error(self):
+        loop = REAL_AUTO_REFRESH.__get__(self.win)  # setUp lo sustituye para que no corra solo
+        with mock.patch.object(self.win, "refresh_status", side_effect=OSError("fallo")), \
+             mock.patch.object(self.win, "after") as after:
+            with self.assertRaises(OSError):  # el error no se esconde
+                loop()
+        after.assert_called_once_with(3000, self.win.auto_refresh_loop)
 
     # ----- Mensajes de ayuda -----
     def test_la_ayuda_se_ubica_oculta_y_despues_se_muestra(self):

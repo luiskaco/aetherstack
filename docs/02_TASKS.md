@@ -7,8 +7,8 @@
 ## Dónde quedó
 
 - **Última actualización:** 2026-12-26
-- **Dónde quedó:** mejoras prácticas aprobadas por el usuario en la rama local `feat/dashboard-extras`, sin fusionar; falta probar reiniciar, crear y eliminar con el stack real. Las mejoras de UX del dashboard están en `main`, sin publicar en un release. Base v1.2.8 estable. El rediseño con tema claro y menú superior se descartó el 2026-12-26 porque no gustó: queda como referencia en la rama local `feat/ui-redesign`, no se retoma sin que el usuario lo pida.
-- **Próximo paso:** probar esas tres acciones y fusionar la rama. Después, T-10 y T-01. Para publicar un release, seguir `RUNBOOK.md` § 5.
+- **Dónde quedó:** mejoras prácticas aprobadas por el usuario y fusionadas en `main` (buscador, reinicio por servicio, avisos y refresco automático). Reiniciar, crear y eliminar probados con el stack real el 2026-12-26. Todo eso y las mejoras de UX del dashboard siguen sin publicar en un release. Base v1.2.8 estable. El rediseño con tema claro y menú superior se descartó el 2026-12-26 porque no gustó: queda como referencia en la rama local `feat/ui-redesign`, no se retoma sin que el usuario lo pida.
+- **Próximo paso:** T-10 y T-01. Para publicar un release, seguir `RUNBOOK.md` § 5.
 - **Bloqueos:** ninguno. Falta desinstalar Laragon, que decide el usuario conservando `respaldo-laragon-2026-11-09`.
 
 ## Abiertas

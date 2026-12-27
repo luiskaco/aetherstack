@@ -14,6 +14,7 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 - **Aviso "Creando…":** se ve mientras se crea un proyecto, y no se admiten dos creaciones a la vez.
 
 ### Corregido
+- **La pantalla dejaba de actualizarse sola** (T-16): dos consultas de procesos a la vez se pisaban y cortaban el refresco hasta reabrir la app.
 - **Eliminar un proyecto** ya no congela la ventana: corre aparte y la fila muestra "Eliminando…".
 - **Mensajes de ayuda** que a veces aparecían en la esquina de la pantalla.
 

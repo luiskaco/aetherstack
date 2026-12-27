@@ -1508,19 +1508,22 @@ class AetherDribbbleApp(ctk.CTk):
         self.load_projects_list()
 
     def auto_refresh_loop(self):
-        self.refresh_status()
-        # Detección y recarga automática si los proyectos en disco cambiaron
         try:
-            current_projects = [p["name"] for p in core.list_projects()]
-            if getattr(self, "_last_project_names", None) is not None:
-                if self._last_project_names != current_projects:
+            self.refresh_status()
+            # Detección y recarga automática si los proyectos en disco cambiaron
+            try:
+                current_projects = [p["name"] for p in core.list_projects()]
+                if getattr(self, "_last_project_names", None) is not None:
+                    if self._last_project_names != current_projects:
+                        self._last_project_names = current_projects
+                        self.load_projects_list()
+                else:
                     self._last_project_names = current_projects
-                    self.load_projects_list()
-            else:
-                self._last_project_names = current_projects
-        except Exception:
-            pass
-        self.after(3000, self.auto_refresh_loop)
+            except Exception:
+                pass
+        finally:
+            # El ciclo sigue aunque el refresco falle; el error sube a Tk, que lo informa como siempre
+            self.after(3000, self.auto_refresh_loop)
 
     @staticmethod
     def _blend(c1, c2, f):
